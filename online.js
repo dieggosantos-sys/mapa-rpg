@@ -1,3 +1,4 @@
+import('./tema.js');
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,get,push,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
