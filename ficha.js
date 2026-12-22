@@ -1,21 +1,3 @@
-const estilo=document.createElement('style');
-estilo.textContent=`#ftexto{width:100%;min-height:140px;box-sizing:border-box}`;
-document.head.append(estilo);
-
-// caixa de texto da ficha
-const caixa=document.createElement('textarea');
-caixa.id='ftexto';caixa.maxLength=6000;
-caixa.placeholder='Cole a ficha aqui. Ex.:\nPODERES:\n- Voo\nForça: 18';
-$('del').before(caixa);
-function mostrar(){
-  if(document.activeElement!==caixa)caixa.value=atual()?.texto||'';
-}
-caixa.onchange=()=>{const p=atual();if(!p)return;p.texto=caixa.value;salvar();caixa.blur();tela()};
-
-const anterior=tela;
-tela=()=>{anterior();mostrar()};
-tela();
-
 $('fimg').parentElement.firstChild.textContent='Imagem (só o rosto) ';
 $('fboneco').parentElement.firstChild.textContent='Importar boneco (corpo inteiro) ';
 
@@ -54,3 +36,78 @@ seta.onclick=()=>{
 };
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.dataset.cheia)modoCheio(false)});
 modoCheio(false);
+
+// aba lateral: todos veem; cada jogador edita a sua; os mestres editam todas
+(async()=>{
+  const base='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+  const [A,U,D]=await Promise.all(['app','auth','database'].map(n=>import(base+n+'.js')));
+  while(!A.getApps().length)await new Promise(r=>setTimeout(r,200));
+  const auth=U.getAuth(A.getApp()),db=D.getDatabase(A.getApp());
+  const MESTRES=['brunnogomesos@gmail.com','dieggo.gamers@gmail.com'];
+  const novo=(tag,texto)=>{const e=document.createElement(tag);if(texto)e.textContent=texto;return e};
+
+  const css=novo('style',`
+#abaBotao{position:fixed;right:0;top:28%;z-index:41;padding:14px 8px;writing-mode:vertical-rl}
+#abaPainel{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(380px,88vw);box-sizing:border-box;overflow-y:auto;
+ padding:14px 14px 90px;background:#0f1529;color:#e8eefc;border-left:2px solid #f0c35a;transform:translateX(105%);visibility:hidden;transition:.25s}
+#abaPainel.aberta{transform:none;visibility:visible}
+#abaPainel.aberta+#abaBotao{right:min(380px,88vw)}
+#abaPainel>*{display:block;width:100%;box-sizing:border-box;margin:0 0 10px}
+#abaPainel img{width:130px;height:130px;margin:0 auto 10px;border-radius:50%;border:3px solid #f0c35a;object-fit:cover}
+#abaPainel textarea{height:55vh;white-space:pre-wrap}
+#abaPainel [hidden]{display:none}`);
+  document.head.append(css);
+
+  const painel=novo('div'),botao=novo('button','📜 Fichas'),lista=novo('select'),img=novo('img'),
+    arquivo=novo('input'),nome=novo('input'),texto=novo('textarea'),gravar=novo('button','Salvar ficha'),aviso=novo('div');
+  painel.id='abaPainel';botao.id='abaBotao';
+  arquivo.type='file';arquivo.accept='image/*';arquivo.title='Foto do rosto';
+  nome.placeholder='Nome do personagem';nome.maxLength=60;
+  texto.maxLength=20000;
+  painel.append(lista,img,arquivo,nome,texto,gravar,aviso);
+  document.body.append(painel,botao);
+  botao.onclick=()=>painel.classList.toggle('aberta');
+
+  let eu,mestre=false,fichas={},vendo,foto='',mudou=false,parar;
+  function mostrar(forcar){
+    if(!eu)return;
+    lista.replaceChildren();
+    for(const id of new Set([eu.uid,...Object.keys(fichas)])){
+      const o=novo('option',(fichas[id]?.nome||'Sem nome')+(id===eu.uid?' (minha)':''));
+      o.value=id;lista.append(o);
+    }
+    lista.value=vendo;
+    const pode=mestre||vendo===eu.uid;
+    arquivo.hidden=gravar.hidden=!pode;
+    nome.readOnly=texto.readOnly=!pode;
+    if(mudou&&!forcar)return; // não apaga o que está sendo digitado
+    const f=fichas[vendo]||{};
+    nome.value=f.nome||'';texto.value=f.texto||'';foto=f.foto||'';
+    img.src=foto;img.hidden=!foto;mudou=false;
+  }
+  lista.onchange=()=>{vendo=lista.value;aviso.textContent='';mostrar(true)};
+  nome.oninput=texto.oninput=()=>mudou=true;
+  arquivo.onchange=async()=>{
+    const f=arquivo.files[0];arquivo.value='';if(!f)return;
+    try{
+      const b=await createImageBitmap(f),l=Math.min(b.width,b.height),c=document.createElement('canvas');
+      c.width=c.height=256;
+      c.getContext('2d').drawImage(b,(b.width-l)/2,(b.height-l)/2,l,l,0,0,256,256);
+      foto=c.toDataURL('image/jpeg',.85);img.src=foto;img.hidden=false;mudou=true;
+      aviso.textContent='Toque em Salvar ficha para enviar a foto.';
+    }catch{aviso.textContent='Não consegui abrir essa imagem.'}
+  };
+  gravar.onclick=async()=>{
+    try{
+      await D.set(D.ref(db,'fichas/'+vendo),{nome:nome.value,texto:texto.value,foto});
+      mudou=false;aviso.textContent='Ficha salva!';
+    }catch(e){aviso.textContent='Não salvou: '+(e.code||e.message)}
+  };
+  U.onAuthStateChanged(auth,u=>{
+    parar?.();eu=u;fichas={};mudou=false;botao.hidden=!u;
+    if(!u){painel.classList.remove('aberta');return}
+    vendo=u.uid;mestre=u.emailVerified&&MESTRES.includes(u.email);
+    mostrar(true);
+    parar=D.onValue(D.ref(db,'fichas'),s=>{fichas=s.val()||{};mostrar()},e=>aviso.textContent='Sem acesso às fichas: '+e.code);
+  });
+})();
