@@ -2,46 +2,66 @@ import {getApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
+// Tema "Cavaleiros do Arco": pedra e ouro forjado + energia ciano de super-herói
 const css=`
-@import url('https://fonts.googleapis.com/css2?family=Bangers&family=Cinzel:wght@700&family=Crimson+Text:wght@400;700&display=swap');
-:root{color-scheme:light;--bg:#2a170c;--fg:#2b1a0c;--card:#f3e3bd;--ac:#8e1b23;--ouro:#e8b84a}
-body{font:16px 'Crimson Text',Georgia,serif;min-height:100vh;
- background:radial-gradient(ellipse at 50% 30%,#0000 40%,#000b),repeating-linear-gradient(90deg,#0000 0 138px,#0008 138px 141px),repeating-linear-gradient(178deg,#4a2a14 0 7px,#3d220f 7px 13px,#53311a 13px 17px) fixed;
- max-width:none;align-items:start;grid-template-columns:minmax(0,1fr) 290px}
-body.mestre{max-width:none;grid-template-columns:250px minmax(0,1fr) 290px}
-body>aside{color:var(--fg);padding:14px;border-radius:6px;border:3px solid #7a5520;
- background:radial-gradient(circle at 30% 20%,#fff6,#0000 60%),linear-gradient(135deg,#f3e3bd,#d9bd85);
- box-shadow:inset 0 0 40px #7a4a1a99,0 10px 24px #000a}
-h1,h2{font-family:Bangers,Impact,sans-serif;letter-spacing:3px;color:var(--ouro);text-shadow:2px 2px 0 var(--ac),4px 4px 0 #000}
-h1{font-size:44px;text-align:center}
-h2{font-size:24px}
-main{color:#f3e3bd;min-width:0}
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@500;700&display=swap');
+:root{color-scheme:dark;--bg:#080b16;--fg:#e8eefc;--card:#141b30;--ac:#d92645;--ouro:#f0c35a;--arco:#43e0ff;
+ --canto:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+body{font:500 17px Rajdhani,system-ui,sans-serif;color:var(--fg);min-height:100vh;max-width:none;align-items:start;
+ grid-template-columns:minmax(0,1fr) 300px;
+ background:radial-gradient(ellipse at 50% 0,#43e0ff26,#0000 60%),radial-gradient(ellipse at 50% 100%,#d9264526,#0000 55%),
+ repeating-linear-gradient(0deg,#0000 0 63px,#ffffff0a 63px 64px),repeating-linear-gradient(90deg,#0000 0 63px,#ffffff0a 63px 64px),#080b16 fixed}
+body.mestre{max-width:none;grid-template-columns:260px minmax(0,1fr) 300px}
+body>aside{color:var(--fg);padding:14px;border:2px solid var(--ouro);border-radius:4px 18px;
+ background:linear-gradient(160deg,#1a2340f2,#0c1122f7);box-shadow:inset 0 0 0 4px #080b16,inset 0 0 0 5px #43e0ff55,0 0 18px #43e0ff33}
+h1,h2{font-family:Cinzel,Georgia,serif;font-weight:900;letter-spacing:2px;color:var(--ouro);text-shadow:0 2px 0 #000,0 0 14px #43e0ffaa}
+h1{font-size:40px;text-align:center}
+h2{font-size:21px;border-bottom:2px solid;border-image:linear-gradient(90deg,var(--ouro),var(--arco),#0000) 1;padding-bottom:4px}
+main{color:var(--fg);min-width:0}
 main>.bar{justify-content:center}
-button{font-family:Cinzel,Georgia,serif;font-size:13px;color:#ffe9b0;background:linear-gradient(#6b3f1f,#3a200e);
- border:2px solid #b98a35;box-shadow:0 3px 0 #000a,inset 0 1px 0 #fff3;cursor:pointer}
-button:hover{filter:brightness(1.25)}
-button:active{transform:translateY(2px);box-shadow:none}
-button.on{background:linear-gradient(#b5262f,#6e0f16);border-color:#ffd96b}
-input,textarea{background:#fff8e6;color:var(--fg);border:1px solid #8a6a35}
-.carta{border:2px solid #9a7230;box-shadow:2px 4px 8px #0006}
-#wrap{max-height:80vh;border:14px solid #5a3418;border-radius:12px;outline:3px solid var(--ouro);background:#1c1108;
- box-shadow:inset 0 0 0 3px var(--ouro),0 0 0 7px #241206,0 20px 40px #000c}
-.dado{background:linear-gradient(135deg,#ffe28a,#b9781c);color:#2b1a0c;font:700 18px Cinzel,serif}
-#todas progress,.carta progress{accent-color:var(--ac)}
-li.atual{outline-color:var(--ac);background:#fff3}
+button{font:700 14px Rajdhani,system-ui,sans-serif;letter-spacing:1px;color:#fff;cursor:pointer;border:0;border-radius:0;
+ clip-path:var(--canto);background:linear-gradient(#2a3a66,#141d38);box-shadow:inset 0 0 0 1px var(--ouro),inset 0 -3px 0 #43e0ff99}
+button:hover{filter:brightness(1.35)}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:2px solid var(--arco);outline-offset:-4px}
+button.on{background:linear-gradient(#d92645,#73101f);box-shadow:inset 0 0 0 2px var(--ouro)}
+input,textarea,select{background:#0a1020;color:var(--fg);border:1px solid #4a6a9a;border-radius:3px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--arco)}
+.carta{border:1px solid var(--ouro);border-left:4px solid var(--arco);box-shadow:0 4px 12px #0008}
+#wrap{max-height:80vh;border:8px solid #252e48;border-radius:6px 26px;outline:2px solid var(--ouro);background:#05070f;
+ box-shadow:inset 0 0 0 2px var(--arco),0 0 26px #43e0ff55,0 20px 40px #000c}
+.dado{background:radial-gradient(circle at 35% 30%,#fff3c4,#f0c35a 45%,#9a6414);color:#160f04;font:900 18px Cinzel,serif;
+ box-shadow:0 0 14px #f0c35a88}
+progress{accent-color:var(--arco)}
+li.atual{outline:2px solid var(--arco);background:#43e0ff22;box-shadow:0 0 12px #43e0ff77}
+
+/* ficha e carta de herói no mesmo estilo */
+body .heroi,body .cartaH{color:var(--fg);border:2px solid var(--ouro);border-radius:4px 22px;
+ background:linear-gradient(165deg,#1d2a50,#0b1020 70%);box-shadow:inset 0 0 0 4px #0b1020,inset 0 0 0 5px var(--arco),0 0 22px #43e0ff55}
+body .heroi h3,body .cartaH h2{font:900 24px Cinzel,serif;color:#fff;background:linear-gradient(90deg,#73101f,#d92645,#73101f);
+ border-block:2px solid var(--ouro);text-shadow:0 2px 0 #000}
+body .heroi h4,body .cartaH h3{color:var(--arco);border-bottom-color:var(--ouro)}
+body .heroi .item{border-bottom-color:#43e0ff55}
+body .cartaH .status div{border-color:var(--ouro);background:#43e0ff14}
+body .cartaH .status b{color:var(--ouro)}
+
 #nav{display:none}
 @media(min-width:761px) and (max-width:1100px){body,body.mestre{grid-template-columns:1fr 1fr}main{grid-column:1/-1;order:-1}}
 @media(max-width:760px){
  body,body.mestre{grid-template-columns:minmax(0,1fr);padding:8px 8px 90px}
  body>main,body>aside{display:none}
  body[data-v=mapa]>main,body[data-v=mestre]>#esq,body[data-v=dir]>#dir{display:block}
- h1{font-size:32px}
- #wrap{max-height:68vh;border-width:6px}
+ h1{font-size:28px}
+ #wrap{max-height:68vh;border-width:5px}
  #nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));
-  background:linear-gradient(#4a2a14,#1c0f06);border-top:3px solid var(--ouro)}
- #nav button{flex:1;min-height:52px;padding:4px;font-size:11px}
+  background:#0b1020;border-top:2px solid var(--ouro);box-shadow:0 -4px 16px #43e0ff44}
+ #nav button{flex:1;min-height:52px;padding:4px;font-size:12px}
  body:not(.mestre) #nav .so{display:none}
-}`;
+ /* botões flutuantes acima do menu */
+ #cartaBotao{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
+ body>button[style*="fixed"]{bottom:calc(128px + env(safe-area-inset-bottom,0px))!important}
+}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}`;
 const estilo=document.createElement('style');estilo.textContent=css;document.head.append(estilo);
 
 // menu do celular
