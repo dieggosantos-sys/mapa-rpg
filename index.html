@@ -250,3 +250,20 @@ $('cobrir').onclick=()=>cobrir('1');$('revelartudo').onclick=()=>cobrir('0');
 c.width=W*S;c.height=H*S;tela();
 if(CONFIG.imagem){fundo.onload=()=>{temFundo=true;desenhar()};fundo.onerror=()=>$('msg').textContent='Não achei a imagem '+CONFIG.imagem;fundo.src=CONFIG.imagem}
 </script></body></html>
+<script>
+let podeEditar=()=>true,aoRolar=()=>{};
+const telaBase=tela,cliqueBase=c.onclick;
+tela=()=>{telaBase();const p=atual();if(p&&!podeEditar(p))$('ficha').hidden=true};
+c.onclick=e=>{
+  const p=atual();
+  if(p&&!podeEditar(p)&&tool==='mover'){
+    const[i,j]=casa(e);
+    if(!E.personagens.some(o=>o.x===i&&o.y===j))return;
+  }
+  cliqueBase(e);
+};
+new MutationObserver(()=>{
+  if($('total').textContent.startsWith('Total:'))aoRolar(E.rolagens[0]);
+}).observe($('total'),{childList:true});
+</script>
+<script type="module" src="online.js"></script>
