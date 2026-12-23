@@ -1,6 +1,8 @@
 import('./tema.js').then(()=>import('./abas.js'));
 import('./ficha.js');
 import('./medieval.js');
+import('./inimigos.js');
+import('./dados.js');
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,get,push,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -29,7 +31,7 @@ function desejado(){
   if(chefe){
     d['publico/terrenos']=E.terrenos;d['publico/turno']={rodada:E.rodada,vez:E.vez};d['publico/cidades']=E.cidades;
     E.mapa.forEach((l,j)=>d['publico/mapa/'+j]=l);E.nevoa.forEach((l,j)=>d['publico/nevoa/'+j]=l);
-    d.visiveis=E.inimigos.filter(q=>q.visivel).map(({id,nome,icone,chefe,x,y})=>({id,nome,icone,chefe,x,y}));
+    d.visiveis=E.inimigos.filter(q=>q.visivel).map(({id,nome,icone,chefe,x,y,boneco})=>({id,nome,icone,chefe,x,y,boneco}));
     for(const k of ['inimigos','tipos','diario','eventos'])d['mestre/'+k]=E[k];
   }
   E.personagens.forEach((p,k)=>{
@@ -84,4 +86,4 @@ onAuthStateChanged(auth,async u=>{
 });
 salvar=enviar;
 podeEditar=p=>chefe||p.dono===uid;
-aoRolar=t=>{if(pronto)push(ref(db,'rolagens'),{t,uid}).catch(falha)};
+aoRolar=t=>{if(pronto)push(ref(db,'rolagens'),{t,uid,dado:window.meuDado||null}).catch(falha)};
