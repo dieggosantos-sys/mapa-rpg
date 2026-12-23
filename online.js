@@ -1,5 +1,6 @@
-import('./tema.js');
+import('./tema.js').then(()=>import('./abas.js'));
 import('./ficha.js');
+import('./medieval.js');
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,get,push,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -53,7 +54,7 @@ function montar(){
     rodada:pub.turno?.rodada,vez:pub.turno?.vez,personagens:lista(R.personagens).sort((a,b)=>a.ord-b.ord),
     inimigos:chefe?lista(m.inimigos):lista(R.visiveis).map(q=>({...q,visivel:true,vida:1,max:1,npc:true})),
     tipos:lista(m.tipos),diario:m.diario||'',eventos:lista(m.eventos),
-    rolagens:Object.keys(R.rolagens||{}).sort().reverse().slice(0,30).map(k=>R.rolagens[k].t)});
+    rolagens:Object.keys(R.rolagens||{}).filter(k=>k>(pub.limpouDados||'')).sort().reverse().slice(0,30).map(k=>R.rolagens[k].t)});
   for(const c of Object.keys(cache))delete cache[c];
   const guarda=(c,v)=>{if(v!==undefined&&v!==null)cache[c]=txt(v)};
   for(const k of ['terrenos','turno','cidades'])guarda('publico/'+k,pub[k]);
@@ -73,7 +74,7 @@ onAuthStateChanged(auth,async u=>{
     R[n]=s.val();vistos.add(n);
     if(vistos.size<nos.length)return;
     if(!pronto){
-      pronto=true;mestre=chefe;tool='mover';tela0.remove();
+      pronto=true;mestre=chefe;tool='mover';tela0.remove();window.mesaPronta=true;dispatchEvent(new Event('mesa-pronta'));
       if(!chefe)$('modo').hidden=true;
       // primeira vez do mestre: leva para a nuvem o que já estava salvo neste aparelho
       if(chefe&&!R.publico){E=local;E.personagens.forEach(p=>p.dono=uid);salvar();tela();return}
