@@ -73,6 +73,9 @@ const base=tela;
 tela=()=>{
   base();
   [...$('tools').children].forEach((b,k,l)=>{if(k)b.dataset.g=k<3?'cid':k<5?'nev':'pin'});
+  // o chão padrão vira a borracha: apaga a pintura e mostra o mapa de novo
+  const bo=$('tools').children[5+Object.keys(E.terrenos).indexOf(Object.keys(CONFIG.terrenos)[0])];
+  if(bo){bo.textContent='🧽 Borracha';bo.style.borderBottom=''}
   const cartas=[...$('catalogo').children],gs=cartas.map(c=>c.firstChild.textContent);
   if(!gs.includes(grupo))grupo=gs[0];
   const b=barra(gs.map(g=>[g,g]),g=>{grupo=g;cartas.forEach((c,k)=>c.hidden=gs[k]!==g)});
