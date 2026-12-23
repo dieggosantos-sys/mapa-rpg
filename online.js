@@ -1,9 +1,3 @@
-// carrega os complementos um por um, nesta ordem
-(async()=>{
-  for(const m of ['tema','ficha','loja','dados','inimigos','abas','medieval','mundo']){
-    try{await import('./'+m+'.js')}catch(e){console.error(m,e);$('msg').textContent='Erro em '+m+'.js: '+e.message}
-  }
-})();
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,get,push,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -32,7 +26,7 @@ function desejado(){
   if(chefe){
     d['publico/terrenos']=E.terrenos;d['publico/turno']={rodada:E.rodada,vez:E.vez};d['publico/cidades']=E.cidades;
     E.mapa.forEach((l,j)=>d['publico/mapa/'+j]=l);E.nevoa.forEach((l,j)=>d['publico/nevoa/'+j]=l);
-    d.visiveis=E.inimigos.filter(q=>q.visivel).map(({id,nome,icone,chefe,x,y,boneco})=>({id,nome,icone,chefe,x,y,boneco}));
+    d.visiveis=E.inimigos.filter(q=>q.visivel).map(({id,nome,icone,chefe,x,y})=>({id,nome,icone,chefe,x,y}));
     for(const k of ['inimigos','tipos','diario','eventos'])d['mestre/'+k]=E[k];
   }
   E.personagens.forEach((p,k)=>{
@@ -57,7 +51,7 @@ function montar(){
     rodada:pub.turno?.rodada,vez:pub.turno?.vez,personagens:lista(R.personagens).sort((a,b)=>a.ord-b.ord),
     inimigos:chefe?lista(m.inimigos):lista(R.visiveis).map(q=>({...q,visivel:true,vida:1,max:1,npc:true})),
     tipos:lista(m.tipos),diario:m.diario||'',eventos:lista(m.eventos),
-    rolagens:Object.keys(R.rolagens||{}).filter(k=>k>(pub.limpouDados||'')).sort().reverse().slice(0,30).map(k=>R.rolagens[k].t)});
+    rolagens:Object.keys(R.rolagens||{}).sort().reverse().slice(0,30).map(k=>R.rolagens[k].t)});
   for(const c of Object.keys(cache))delete cache[c];
   const guarda=(c,v)=>{if(v!==undefined&&v!==null)cache[c]=txt(v)};
   for(const k of ['terrenos','turno','cidades'])guarda('publico/'+k,pub[k]);
@@ -78,7 +72,7 @@ onAuthStateChanged(auth,async u=>{
     if(vistos.size<nos.length)return;
     if(!pronto){
       pronto=true;mestre=chefe;tool='mover';tela0.remove();
-      setTimeout(()=>{window.mesaPronta=true;dispatchEvent(new Event('mesa-pronta'))},50);
+      window.mesaPronta=true;dispatchEvent(new Event('mesa-pronta'));
       if(!chefe)$('modo').hidden=true;
       // primeira vez do mestre: leva para a nuvem o que já estava salvo neste aparelho
       if(chefe&&!R.publico){E=local;E.personagens.forEach(p=>p.dono=uid);salvar();tela();return}
@@ -89,3 +83,18 @@ onAuthStateChanged(auth,async u=>{
 salvar=enviar;
 podeEditar=p=>chefe||p.dono===uid;
 aoRolar=t=>{if(pronto)push(ref(db,'rolagens'),{t,uid}).catch(falha)};
+
+// carrega os outros códigos, um de cada vez e nesta ordem
+(async()=>{
+  for(const m of ['tema','ficha','medieval','inimigos','mundo','loja','dados','abas','cenas'])
+    try{await import('./'+m+'.js')}catch(e){console.error(m,e);$('msg').textContent='Erro ao carregar '+m+'.js'}
+  // acabamento limpo (vem por último para valer sobre os temas)
+  const css=document.createElement('style');
+  css.textContent=`body{gap:10px}body>aside{padding:12px}h2{font-size:18px;margin:10px 0 6px}
+.bar,#tools{gap:6px}button,select,input:not([type=checkbox]):not([type=color]){min-height:40px;box-sizing:border-box}
+.carta{padding:10px;margin:8px 0;border-radius:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.carta>div,.carta>label,.carta>progress,.carta>details{flex:1 1 100%}.carta>button{flex:1 1 auto}
+#ficha{gap:8px}#ficha input:not([type=color]){max-width:100%}`;
+  document.body.append(css);
+  tela();
+})();
