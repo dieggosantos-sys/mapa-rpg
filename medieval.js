@@ -65,10 +65,10 @@ if(window.mesaPronta)setTimeout(salao,300);else addEventListener('mesa-pronta',(
 
 // dados girando sobre a mesa, para todos
 let some,gira;
-function naMesa(dados,nome,final){
+function naMesa(dados,nome,final,estilo){
   $('rolagemMesa')?.remove();clearTimeout(some);clearInterval(gira);
   const caixa=el('div'),linha=el('div','','dados'),texto=el('strong',nome);caixa.id='rolagemMesa';
-  const els=dados.map(([f])=>el('div','','dado rolando d'+f));linha.append(...els);caixa.append(linha,texto);document.body.append(caixa);
+  const els=dados.map(([f])=>el('div','','dado rolando d'+f));els.forEach((d,k)=>window.vestir?.(d,dados[k][0],estilo));linha.append(...els);caixa.append(linha,texto);document.body.append(caixa);
   const r=$('wrap').getBoundingClientRect();
   caixa.style.left=(r.width?r.left+r.width/2:innerWidth/2)+'px';
   caixa.style.top=(r.height?Math.max(120,Math.min(innerHeight-120,r.top+r.height/2)):innerHeight/2)+'px';
@@ -90,7 +90,7 @@ onAuthStateChanged(getAuth(getApp()),u=>{
     ultima=k;
     const dados=[...v.t.matchAll(/d(\d+)=(\d+)/g)].map(m=>[+m[1],+m[2]]);
     const nome=v.t.includes(': d')?v.t.slice(0,v.t.lastIndexOf(': d')):E.personagens.find(p=>p.dono===v.uid)?.nome||'Alguém';
-    naMesa(dados,nome,'Total '+v.t.split('→').pop().trim());
+    naMesa(dados,nome,'Total '+v.t.split('→').pop().trim(),v.dado);
   }));
   parar.push(onValue(ref(db,'publico/turno'),s=>{
     const t=JSON.stringify(s.val()),antes=turno;turno=t;
