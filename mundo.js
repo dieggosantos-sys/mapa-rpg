@@ -41,7 +41,7 @@ function tom(freq,fim,dur,vol){
 function ambiente(){
   if(!au)return;
   if(M.chuva&&!chuva)chuva=ruido(.08,1800,true);if(!M.chuva&&chuva){chuva.stop();chuva=null}
-  if(M.tema&&!tema){let n=0;tema=setInterval(()=>tom([55,55,65,49][n++%4],50,.45,.12),500)}
+  if(M.tema&&!tema){let n=0;tema=setInterval(()=>tom([55,55,65,49][n++%4],50,.45,(M.vol??50)*.0024),500)}
   if(!M.tema&&tema){clearInterval(tema);tema=null}
 }
 
@@ -147,6 +147,10 @@ function painel(){
     .map(([v,n])=>botao(n,()=>{tool=v;tela()},tool===v)),
     botao(M.chuva?'🌧️ Parar chuva':'🌧️ Chuva',()=>{M.chuva=!M.chuva;salvarM()}),
     botao(M.tema?'🔇 Parar tema':'👹 Tema de chefe',()=>{M.tema=!M.tema;salvarM()}));
+  const vol=el('input'),rotVol=el('label','🔊 Volume da música do chefe: '+(M.vol??50)+'%');
+  vol.type='range';vol.min=0;vol.max=100;vol.step=5;vol.value=M.vol??50;vol.style.width='100%';
+  vol.oninput=()=>{M.vol=Number(vol.value);rotVol.firstChild.textContent='🔊 Volume da música do chefe: '+M.vol+'%'};
+  vol.onchange=()=>{vol.blur();salvarM()};rotVol.append(vol);
   const d=M.portas?.[porta],sel_=d?carta(linha('🚪 Porta selecionada (teste '+d.teste+')'),
     botao(ab[porta]?'Fechar':'Abrir',()=>gravar('aberturas/'+porta,ab[porta]?null:true)),
     botao(d.trancada?'Liberar':'Trancar',()=>{d.trancada=!d.trancada;if(d.trancada)gravar('aberturas/'+porta,null);salvarM()})):'';
@@ -163,7 +167,7 @@ function painel(){
     campo('Qtd',o.qtd,v=>item(p.id,n,i=>i.qtd=Math.max(0,Math.min(v,i.qtd+15-ocupados(p))))),
     ...(o.tipo==='comum'?[]:[campo('Cura',o.valor,v=>item(p.id,n,i=>i.valor=Math.max(1,v)))]),
     botao('Remover',()=>item(p.id,n,i=>i.qtd=0))))));
-  sec.replaceChildren(el('h2','Ambiente'),amb,fer,texto('Teste da porta (d20)','teste','number'),texto('Nome da chave que abre','chave'),
+  sec.replaceChildren(el('h2','Ambiente'),amb,fer,rotVol,texto('Teste da porta (d20)','teste','number'),texto('Nome da chave que abre','chave'),
     texto('Dano da armadilha','dano','number'),sel_,el('h2','Mapas à venda'),nome,preco,arq,
     ...Object.entries(mapas).map(([id,m])=>carta(linha('🗺️ '+m.nome),botao('Excluir',()=>{gravar('publico/mapas/'+id,null);gravar('publico/loja/itens/'+id,null)}))),
     el('h2','Inventários'),...bolsas);
