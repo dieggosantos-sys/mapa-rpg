@@ -1,6 +1,6 @@
 // carrega os complementos um por um, nesta ordem
 (async()=>{
-  for(const m of ['tema','ficha','loja','dados','inimigos','abas','medieval']){
+  for(const m of ['tema','ficha','loja','dados','inimigos','abas','medieval','mundo']){
     try{await import('./'+m+'.js')}catch(e){console.error(m,e);$('msg').textContent='Erro em '+m+'.js: '+e.message}
   }
 })();
