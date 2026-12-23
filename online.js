@@ -1,8 +1,9 @@
-import('./tema.js').then(()=>import('./abas.js'));
-import('./ficha.js');
-import('./medieval.js');
-import('./inimigos.js');
-import('./dados.js');
+// carrega os complementos um por um, nesta ordem
+(async()=>{
+  for(const m of ['tema','ficha','loja','dados','inimigos','abas','medieval']){
+    try{await import('./'+m+'.js')}catch(e){console.error(m,e);$('msg').textContent='Erro em '+m+'.js: '+e.message}
+  }
+})();
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,get,push,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -76,7 +77,8 @@ onAuthStateChanged(auth,async u=>{
     R[n]=s.val();vistos.add(n);
     if(vistos.size<nos.length)return;
     if(!pronto){
-      pronto=true;mestre=chefe;tool='mover';tela0.remove();window.mesaPronta=true;dispatchEvent(new Event('mesa-pronta'));
+      pronto=true;mestre=chefe;tool='mover';tela0.remove();
+      setTimeout(()=>{window.mesaPronta=true;dispatchEvent(new Event('mesa-pronta'))},50);
       if(!chefe)$('modo').hidden=true;
       // primeira vez do mestre: leva para a nuvem o que já estava salvo neste aparelho
       if(chefe&&!R.publico){E=local;E.personagens.forEach(p=>p.dono=uid);salvar();tela();return}
@@ -86,4 +88,4 @@ onAuthStateChanged(auth,async u=>{
 });
 salvar=enviar;
 podeEditar=p=>chefe||p.dono===uid;
-aoRolar=t=>{if(pronto)push(ref(db,'rolagens'),{t,uid,dado:window.meuDado||null}).catch(falha)};
+aoRolar=t=>{if(pronto)push(ref(db,'rolagens'),{t,uid}).catch(falha)};
