@@ -1,128 +1,1193 @@
-// combate, iniciativa, régua, sinal, sussurro e painel do mestre
+
+// ============================================================
+//  SISTEMA RPG — FERRAMENTAS E PAINEL DO MESTRE
+// ============================================================
+//  Funcionalidades:
+//  • Ferramentas laterais
+//  • Painel do mestre
+//  • Sistema de combate e iniciativa
+//  • Distribuição de XP e níveis
+//  • Poderes dos personagens
+//  • Estados de combate
+//  • Régua de distância
+//  • Sinalização no mapa
+//  • Mensagens secretas (sussurros)
+//  • Sincronização com Firebase
+// ============================================================
+
+
+// ============================================================
+//  01. IMPORTAÇÕES DO FIREBASE
+// ============================================================
+
 import {getApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-const el=(t,txt)=>{const e=document.createElement(t);if(txt)e.textContent=txt;return e};
-const gravar=(c,v)=>set(ref(getDatabase(getApp()),c),v).catch(e=>$('msg').textContent='Não salvou: '+e.code);
-let ini=null,sinal=null,regua=null,medindo=false,espera,segurou=false,uid;
-const escolhido=()=>E.inimigos.find(o=>o.id===selI)||atual();
 
-const css=el('style');css.textContent=`
-body.mestre #esq{padding:8px}
-body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px}
-#tudo{display:none}
-@media(min-width:761px){
- body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:210px minmax(0,1fr)!important}
- body.mestre:not([data-cheia])>#dir{display:block!important;position:fixed;top:0;right:0;bottom:0;width:min(360px,90vw);overflow-y:auto;z-index:45;box-sizing:border-box;transform:translateX(110%);visibility:hidden}
- body.mestre.aberto:not([data-cheia])>#dir{transform:none;visibility:visible}
- body.mestre:not([data-cheia])>#tudo{display:block;position:fixed;right:0;top:18%;z-index:46;writing-mode:vertical-rl;padding:14px 8px}
- body.mestre.aberto:not([data-cheia])>#tudo{right:min(360px,90vw)}
- body.mestre #dir>.bar:first-of-type{display:none}
- body.mestre #dir #pFicha,body.mestre #dir #pDados,body.mestre #dir #pOrdem{display:block!important}
+// ============================================================
+//  02. VARIÁVEIS E FUNÇÕES GERAIS
+// ============================================================
+
+const el=(t,txt)=>{
+  const e=document.createElement(t);
+  if(txt)e.textContent=txt;
+  return e;
+};
+
+const gravar=(c,v)=>
+  set(ref(getDatabase(getApp()),c),v)
+    .catch(e=>$('msg').textContent='Não salvou: '+e.code);
+
+let niveis=[100],
+    ini=null,
+    sinal=null,
+    regua=null,
+    medindo=false,
+    espera,
+    segurou=false,
+    uid;
+
+const precisa=n=>
+  niveis[Math.min(n,niveis.length)-1]||100;
+
+const escolhido=()=>
+  E.inimigos.find(o=>o.id===selI)||atual();
+
+
+// ============================================================
+//  03. ESTILIZAÇÃO E ORGANIZAÇÃO VISUAL
+// ============================================================
+
+const css=el('style');
+
+css.textContent=`
+
+body.mestre #esq{
+  padding:8px;
 }
-#ordemIni{display:flex;gap:4px;overflow-x:auto;justify-content:safe center;margin:4px 0}
-#ordemIni>*{flex:none;padding:4px 10px;border:1px solid #9c7a3c;border-radius:6px}
-#ordemIni .vez{background:#6e1418}
-#heroiXp input,#heroiXp select,#heroiXp textarea{width:100%;box-sizing:border-box;margin:2px 0}`;
+
+body.mestre #esq button{
+  min-height:30px!important;
+  padding:3px 6px;
+  font-size:12px;
+}
+
+#tudo,#ferr{
+  display:none;
+}
+
+
+/* --------------------------------
+   TELAS MENORES
+-------------------------------- */
+
+@media(max-width:760px){
+
+  body.mestre #ferr{
+    display:block;
+    position:fixed;
+    left:0;
+    top:45%;
+    z-index:46;
+    padding:12px 6px;
+    writing-mode:vertical-rl;
+  }
+
+  body.mestre #esq{
+    display:block!important;
+    position:fixed;
+    top:0;
+    left:0;
+    bottom:0;
+    width:min(330px,90vw);
+    overflow:hidden auto;
+    z-index:45;
+    box-sizing:border-box;
+    transform:translateX(-110%);
+    visibility:hidden;
+  }
+
+  body.mestre[data-esq="1"] #esq{
+    transform:none;
+    visibility:visible;
+  }
+
+  body.mestre[data-esq="1"] #ferr{
+    left:min(330px,90vw);
+  }
+
+}
+
+
+/* --------------------------------
+   TELAS MAIORES
+-------------------------------- */
+
+@media(min-width:761px){
+
+  body.mestre:not([data-largo]):not([data-cheia]){
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+
+  body.mestre:not([data-largo]):not([data-cheia])>main{
+    width:95%;
+    margin:0 auto;
+  }
+
+  body.mestre:not([data-largo]):not([data-cheia])>#esq{
+    display:block!important;
+    position:fixed;
+    top:0;
+    left:0;
+    bottom:0;
+    width:min(330px,90vw);
+    overflow:hidden auto;
+    z-index:45;
+    box-sizing:border-box;
+    transform:translateX(-110%);
+    visibility:hidden;
+  }
+
+  body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#esq{
+    transform:none;
+    visibility:visible;
+  }
+
+  body.mestre:not([data-largo]):not([data-cheia])>#ferr{
+    display:block;
+    position:fixed;
+    left:0;
+    top:45%;
+    z-index:46;
+    writing-mode:vertical-rl;
+    padding:14px 6px;
+  }
+
+  body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#ferr{
+    left:min(330px,90vw);
+  }
+
+
+  /* Organização dos botões das ferramentas */
+
+  body.mestre #esq #tools{
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+  }
+
+  body.mestre #esq #tools[hidden]{
+    display:none!important;
+  }
+
+  body.mestre #esq .sub,
+  body.mestre #esq #abasE,
+  body.mestre #esq #grupos{
+    flex-wrap:wrap;
+  }
+
+  body.mestre #esq button{
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+
+
+  /* Painel lateral direito */
+
+  body.mestre:not([data-cheia])>#dir{
+    display:block!important;
+    position:fixed;
+    top:0;
+    right:0;
+    bottom:0;
+    width:min(360px,90vw);
+    overflow-y:auto;
+    z-index:45;
+    box-sizing:border-box;
+    transform:translateX(110%);
+    visibility:hidden;
+  }
+
+  body.mestre.aberto:not([data-cheia])>#dir{
+    transform:none;
+    visibility:visible;
+  }
+
+  body.mestre:not([data-cheia])>#tudo{
+    display:block;
+    position:fixed;
+    right:0;
+    top:45%;
+    z-index:46;
+    writing-mode:vertical-rl;
+    padding:14px 8px;
+  }
+
+  body.mestre.aberto:not([data-cheia])>#tudo{
+    right:min(360px,90vw);
+  }
+
+  body.mestre #dir>.bar:first-of-type{
+    display:none;
+  }
+
+  body.mestre #dir #pFicha,
+  body.mestre #dir #pDados,
+  body.mestre #dir #pOrdem{
+    display:block!important;
+  }
+
+}
+
+
+/* --------------------------------
+   ORDEM DE INICIATIVA
+-------------------------------- */
+
+#ordemIni{
+  display:flex;
+  gap:4px;
+  overflow-x:auto;
+  justify-content:safe center;
+  margin:4px 0;
+}
+
+#ordemIni>*{
+  flex:none;
+  padding:4px 10px;
+  border:1px solid #9c7a3c;
+  border-radius:6px;
+}
+
+#ordemIni .vez{
+  background:#6e1418;
+}
+
+
+/* --------------------------------
+   CAMPOS DO PAINEL
+-------------------------------- */
+
+#heroiXp input,
+#heroiXp select,
+#heroiXp textarea{
+  width:100%;
+  box-sizing:border-box;
+  margin:2px 0;
+}
+
+`;
+
 document.body.append(css);
 
-// painel único do lado direito
-const tudo=el('button','📋 Painel');tudo.id='tudo';document.body.append(tudo);
-tudo.onclick=()=>document.body.dataset.aberto=document.body.dataset.aberto?'':'1';
-new MutationObserver(()=>document.body.classList.toggle('aberto',!!document.body.dataset.aberto&&mestre))
-  .observe(document.body,{attributes:true,attributeFilter:['data-aberto','class']});
-const caixa=el('div');caixa.id='heroiXp';$('dir').prepend(caixa);
-const faixa=el('div');faixa.id='ordemIni';$('wrap').parentElement.before(faixa);
+
+// ============================================================
+//  04. BOTÃO DE FERRAMENTAS — LATERAL ESQUERDA
+// ============================================================
+
+const ferr=el('button','🧰 Ferramentas');
+
+ferr.id='ferr';
+
+document.body.append(ferr);
+
+ferr.onclick=()=>{
+  document.body.dataset.esq=
+    document.body.dataset.esq?'':'1';
+};
+
+
+// ============================================================
+//  05. BOTÃO DO PAINEL — LATERAL DIREITA
+// ============================================================
+
+const tudo=el('button','📋 Painel');
+
+tudo.id='tudo';
+
+document.body.append(tudo);
+
+tudo.onclick=()=>{
+  document.body.dataset.aberto=
+    document.body.dataset.aberto?'':'1';
+};
+
+new MutationObserver(()=>{
+  document.body.classList.toggle(
+    'aberto',
+    !!document.body.dataset.aberto&&mestre
+  );
+}).observe(document.body,{
+  attributes:true,
+  attributeFilter:['data-aberto','class']
+});
+
+
+// ============================================================
+//  06. CRIAÇÃO DAS ÁREAS DO PAINEL
+// ============================================================
+
+const caixa=el('div');
+
+caixa.id='heroiXp';
+
+$('dir').prepend(caixa);
+
+const faixa=el('div');
+
+faixa.id='ordemIni';
+
+$('wrap').parentElement.before(faixa);
+
+
+// ============================================================
+//  07. SISTEMA DE EXPERIÊNCIA E NÍVEIS
+// ============================================================
+
+function darXp(alvos,n){
+
+  if(!(n>0))
+    return $('msg').textContent='Informe a quantidade de XP.';
+
+  for(const p of alvos){
+
+    p.nivel=p.nivel||1;
+    p.xp=(p.xp||0)+n;
+
+    while(p.xp>=precisa(p.nivel)){
+      p.xp-=precisa(p.nivel);
+      p.nivel++;
+    }
+
+  }
+
+  $('msg').textContent='+'+n+' XP entregue.';
+
+  salvar();
+  tela();
+}
+
+
+// ============================================================
+//  08. SISTEMA DE INICIATIVA E COMBATE
+// ============================================================
 
 function iniciativa(){
-  const lista=[...E.personagens,...E.inimigos.filter(q=>q.visivel&&q.vida>0)]
-    .map(o=>({nome:o.nome,n:1+Math.floor(Math.random()*20)})).sort((a,b)=>b.n-a.n);
-  gravar('publico/iniciativa',{lista,vez:0});
-}
-function painel(){
-  const meus=E.personagens.filter(p=>mestre||podeEditar(p));
-  const cartas=meus.map(p=>{
-    const d = carta(
-      linha('✦ Poderes de ' + p.nome),
-      ...(p.poderes || []).map((t, k) => {
-        const l = linha(t);
-        if (mestre) l.append(botao('✖', () => { p.poderes.splice(k, 1); salvar(); tela(); }));
-        return l;
-      }),
-    );
-    if(mestre){const i=el('input');i.placeholder='Novo poder (Enter)';
-      i.onchange=()=>{const t=i.value.trim();if(!t)return;p.poderes=[...(p.poderes||[]),t];i.blur();salvar();tela()};d.append(i)}
-    return d;
+
+  const lista=[
+    ...E.personagens,
+    ...E.inimigos.filter(q=>q.visivel&&q.vida>0)
+  ]
+    .map(o=>({
+      nome:o.nome,
+      n:1+Math.floor(Math.random()*20)
+    }))
+    .sort((a,b)=>b.n-a.n);
+
+  gravar('publico/iniciativa',{
+    lista,
+    vez:0
   });
-  if(!mestre)return caixa.replaceChildren(...cartas);
-  const estados=el('div');estados.className='bar';
-  estados.append(...[['🤢','Envenenado'],['💫','Atordoado'],['🛌','Caído'],['🔥','Queimando']].map(([i,n])=>botao(i+' '+n,()=>{
-    const o=escolhido();if(!o)return $('msg').textContent='Selecione um herói ou inimigo.';
-    o.estados=o.estados?.includes(i)?o.estados.filter(a=>a!==i):[...(o.estados||[]),i];salvar();tela()})));
-  const para=el('select');for(const p of E.personagens){const o=el('option',p.nome);o.value=p.dono||'';para.append(o)}
-  const msg=el('textarea');msg.placeholder='Mensagem secreta';msg.maxLength=600;
-  caixa.replaceChildren(el('h2','Combate'),estados,botao('⚔️ Rolar iniciativa',iniciativa),
-    botao('⏭️ Próximo',()=>{if(ini)gravar('publico/iniciativa/vez',(ini.vez+1)%ini.lista.length)}),botao('Encerrar combate',()=>gravar('publico/iniciativa',null)),
-    el('h2', 'Poderes'), ...cartas,
-    el('h2','Sussurro'),para,msg,botao('🤫 Enviar',()=>{if(para.value&&msg.value.trim()){gravar('sussurros/'+para.value,{t:Date.now(),texto:msg.value.trim()});msg.value='';$('msg').textContent='Sussurro enviado.'}}));
+
 }
+
+
+// ============================================================
+//  09. PAINEL DE PERSONAGENS E MESTRE
+// ============================================================
+
+function painel(){
+
+  const meus=E.personagens.filter(
+    p=>mestre||podeEditar(p)
+  );
+
+  const cartas=meus.map(p=>{
+
+    const n=p.nivel||1;
+
+    const barra=el('progress');
+
+    barra.max=precisa(n);
+    barra.value=p.xp||0;
+
+    const d=carta(
+      linha(
+        '⭐ '+p.nome+
+        ' · nível '+n+
+        ' · XP '+(p.xp||0)+'/'+precisa(n)
+      ),
+      barra,
+
+      ...(p.poderes||[]).map((t,k)=>{
+
+        const l=linha('✦ '+t);
+
+        if(mestre){
+          l.append(
+            botao('✖',()=>{
+              p.poderes.splice(k,1);
+              salvar();
+              tela();
+            })
+          );
+        }
+
+        return l;
+
+      })
+    );
+
+    if(mestre){
+
+      const i=el('input');
+
+      i.placeholder='Novo poder (Enter)';
+
+      i.onchange=()=>{
+
+        const t=i.value.trim();
+
+        if(!t)return;
+
+        p.poderes=[...(p.poderes||[]),t];
+
+        i.blur();
+
+        salvar();
+        tela();
+
+      };
+
+      d.append(i);
+
+    }
+
+    return d;
+
+  });
+
+
+  if(!mestre)
+    return caixa.replaceChildren(...cartas);
+
+
+  // --------------------------------
+  // CONFIGURAÇÃO DE XP
+  // --------------------------------
+
+  const tab=el('input');
+
+  tab.value=niveis.join(', ');
+
+  tab.onchange=()=>{
+
+    const v=tab.value
+      .split(/[,; ]+/)
+      .map(Number)
+      .filter(n=>n>0);
+
+    if(v.length){
+      tab.blur();
+      gravar('publico/xpNiveis',v);
+    }
+
+  };
+
+
+  // --------------------------------
+  // QUANTIDADE DE XP
+  // --------------------------------
+
+  const qtd=el('input');
+
+  qtd.type='number';
+  qtd.placeholder='Quantidade de XP';
+
+
+  // --------------------------------
+  // ESCOLHA DO PERSONAGEM
+  // --------------------------------
+
+  const quem=el('select');
+
+  for(const[v,n]of[
+    ['','Todo o grupo'],
+    ...E.personagens.map(p=>[p.id,p.nome])
+  ]){
+
+    const o=el('option',n);
+
+    o.value=v;
+
+    quem.append(o);
+
+  }
+
+
+  // --------------------------------
+  // ESTADOS DE COMBATE
+  // --------------------------------
+
+  const estados=el('div');
+
+  estados.className='bar';
+
+  estados.append(
+    ...[
+      ['🤢','Envenenado'],
+      ['💫','Atordoado'],
+      ['🛌','Caído'],
+      ['🔥','Queimando']
+    ].map(([i,n])=>
+      botao(i+' '+n,()=>{
+
+        const o=escolhido();
+
+        if(!o)
+          return $('msg').textContent='Selecione um herói ou inimigo.';
+
+        o.estados=o.estados?.includes(i)
+          ?o.estados.filter(a=>a!==i)
+          :[...(o.estados||[]),i];
+
+        salvar();
+        tela();
+
+      })
+    )
+  );
+
+
+  // --------------------------------
+  // SISTEMA DE SUSSURROS
+  // --------------------------------
+
+  const para=el('select');
+
+  for(const p of E.personagens){
+
+    const o=el('option',p.nome);
+
+    o.value=p.dono||'';
+
+    para.append(o);
+
+  }
+
+  const msg=el('textarea');
+
+  msg.placeholder='Mensagem secreta';
+  msg.maxLength=600;
+
+
+  // --------------------------------
+  // MONTAGEM DO PAINEL
+  // --------------------------------
+
+  caixa.replaceChildren(
+
+    el('h2','Combate'),
+
+    estados,
+
+    botao('⚔️ Rolar iniciativa',iniciativa),
+
+    botao('⏭️ Próximo',()=>{
+      if(ini)
+        gravar(
+          'publico/iniciativa/vez',
+          (ini.vez+1)%ini.lista.length
+        );
+    }),
+
+    botao('Encerrar combate',()=>{
+      gravar('publico/iniciativa',null);
+    }),
+
+
+    el('h2','Experiência'),
+
+    linha(
+      'XP para cada nível (ex.: 100, 200, 350). O último se repete.'
+    ),
+
+    tab,
+    qtd,
+    quem,
+
+    botao('🏆 Dar XP',()=>{
+      darXp(
+        E.personagens.filter(
+          p=>!quem.value||p.id===quem.value
+        ),
+        Number(qtd.value)
+      );
+    }),
+
+    ...cartas,
+
+
+    el('h2','Sussurro'),
+
+    para,
+    msg,
+
+    botao('🤫 Enviar',()=>{
+
+      if(para.value&&msg.value.trim()){
+
+        gravar('sussurros/'+para.value,{
+          t:Date.now(),
+          texto:msg.value.trim()
+        });
+
+        msg.value='';
+
+        $('msg').textContent='Sussurro enviado.';
+
+      }
+
+    })
+
+  );
+
+}
+
+
+// ============================================================
+//  10. DESENHO DE VIDA E ESTADOS NO MAPA
+// ============================================================
 
 const desenharAntes=desenhar;
+
 desenhar=()=>{
+
   desenharAntes();
-  const oculto=o=>!mestre&&(E.nevoa[o.y]?.[o.x]==='1'||x.getImageData(o.x*S+2,o.y*S+2,1,1).data.join()==='2,3,4,255');
-  const todos=[...E.personagens,...E.inimigos.filter(q=>mestre||q.visivel)].filter(o=>!oculto(o));
+
+  const oculto=o=>
+    !mestre&&(
+      E.nevoa[o.y]?.[o.x]==='1'||
+      x.getImageData(
+        o.x*S+2,
+        o.y*S+2,
+        1,
+        1
+      ).data.join()==='2,3,4,255'
+    );
+
+  const todos=[
+    ...E.personagens,
+    ...E.inimigos.filter(q=>mestre||q.visivel)
+  ].filter(o=>!oculto(o));
+
   x.textAlign='center';
+
+
+  // --------------------------------
+  // BARRAS DE VIDA E ESTADOS
+  // --------------------------------
+
   for(const o of todos){
-    const heroi=E.personagens.includes(o),max=heroi?o.vidaMax||Math.max(20,o.vida):o.max;
-    if(heroi||mestre){const f=Math.max(0,Math.min(1,o.vida/max));
-      x.fillStyle='#000c';x.fillRect(o.x*S+4,o.y*S+1,32,5);x.fillStyle=f>.5?'#3c5':f>.25?'#eb3':'#e33';x.fillRect(o.x*S+5,o.y*S+2,30*f,3)}
-    if(o.estados){x.font='13px system-ui';x.fillStyle='#fff';x.fillText(o.estados.join(''),o.x*S+20,o.y*S+18)}
+
+    const heroi=E.personagens.includes(o);
+
+    const max=heroi
+      ?o.vidaMax||Math.max(20,o.vida)
+      :o.max;
+
+    if(heroi||mestre){
+
+      const f=Math.max(
+        0,
+        Math.min(1,o.vida/max)
+      );
+
+      x.fillStyle='#000c';
+
+      x.fillRect(
+        o.x*S+4,
+        o.y*S+1,
+        32,
+        5
+      );
+
+      x.fillStyle=
+        f>.5?'#3c5':
+        f>.25?'#eb3':
+        '#e33';
+
+      x.fillRect(
+        o.x*S+5,
+        o.y*S+2,
+        30*f,
+        3
+      );
+
+    }
+
+    if(o.estados){
+
+      x.font='13px system-ui';
+      x.fillStyle='#fff';
+
+      x.fillText(
+        o.estados.join(''),
+        o.x*S+20,
+        o.y*S+18
+      );
+
+    }
+
   }
-  if(regua){const[a,b,d,e]=regua,n=Math.max(Math.abs(d-a),Math.abs(e-b));
-    x.strokeStyle='#ffe36e';x.lineWidth=3;x.beginPath();x.moveTo(a*S+20,b*S+20);x.lineTo(d*S+20,e*S+20);x.stroke();
-    x.setLineDash([6,6]);x.beginPath();x.arc(a*S+20,b*S+20,Math.hypot(d-a,e-b)*S,0,7);x.stroke();x.setLineDash([]);
-    x.font='bold 18px system-ui';x.fillStyle='#000c';x.fillRect(d*S-30,e*S-24,100,22);x.fillStyle='#fff';x.fillText(n+' qd · '+n*1.5+' m',d*S+20,e*S-7)}
-  if(sinal){const r=10+(Date.now()/12)%34;x.strokeStyle='#43e0ff';x.lineWidth=5;x.beginPath();x.arc(sinal.i*S+20,sinal.j*S+20,r,0,7);x.stroke();
-    x.font='bold 14px system-ui';x.fillStyle='#fff';x.fillText(sinal.nome,sinal.i*S+20,sinal.j*S-4)}
-  x.lineWidth=1;x.font='bold 14px system-ui';
+
+
+  // --------------------------------
+  // DESENHO DA RÉGUA
+  // --------------------------------
+
+  if(regua){
+
+    const[a,b,d,e]=regua;
+
+    const n=Math.max(
+      Math.abs(d-a),
+      Math.abs(e-b)
+    );
+
+    x.strokeStyle='#ffe36e';
+    x.lineWidth=3;
+
+    x.beginPath();
+
+    x.moveTo(
+      a*S+20,
+      b*S+20
+    );
+
+    x.lineTo(
+      d*S+20,
+      e*S+20
+    );
+
+    x.stroke();
+
+    x.setLineDash([6,6]);
+
+    x.beginPath();
+
+    x.arc(
+      a*S+20,
+      b*S+20,
+      Math.hypot(d-a,e-b)*S,
+      0,
+      7
+    );
+
+    x.stroke();
+
+    x.setLineDash([]);
+
+    x.font='bold 18px system-ui';
+
+    x.fillStyle='#000c';
+
+    x.fillRect(
+      d*S-30,
+      e*S-24,
+      100,
+      22
+    );
+
+    x.fillStyle='#fff';
+
+    x.fillText(
+      n+' qd · '+n*1.5+' m',
+      d*S+20,
+      e*S-7
+    );
+
+  }
+
+
+  // --------------------------------
+  // DESENHO DO SINAL NO MAPA
+  // --------------------------------
+
+  if(sinal){
+
+    const r=10+(Date.now()/12)%34;
+
+    x.strokeStyle='#43e0ff';
+    x.lineWidth=5;
+
+    x.beginPath();
+
+    x.arc(
+      sinal.i*S+20,
+      sinal.j*S+20,
+      r,
+      0,
+      7
+    );
+
+    x.stroke();
+
+    x.font='bold 14px system-ui';
+    x.fillStyle='#fff';
+
+    x.fillText(
+      sinal.nome,
+      sinal.i*S+20,
+      sinal.j*S-4
+    );
+
+  }
+
+  x.lineWidth=1;
+  x.font='bold 14px system-ui';
+
 };
 
-// régua e sinal (toque demorado)
-const bRegua=botao('📏 Régua',()=>{tool=tool==='regua'?'mover':'regua';regua=null;tela()});$('zoom').after(bRegua);
-c.addEventListener('pointerdown',e=>{
-  const[i,j]=casa(e);segurou=false;
-  if(tool==='regua'){medindo=true;regua=[i,j,i,j];return desenhar()}
-  if(tool==='mover'){const px=e.clientX,py=e.clientY;
-    const solta=()=>{clearTimeout(espera);removeEventListener('pointerup',solta);removeEventListener('pointercancel',solta);c.removeEventListener('pointermove',mexe)};
-    const mexe=m=>{if(Math.hypot(m.clientX-px,m.clientY-py)>12)solta()};
-    clearTimeout(espera);espera=setTimeout(()=>{segurou=true;solta();gravar('sinais/ultimo',{i,j,t:Date.now(),nome:atual()?.nome||(mestre?'Mestre':'Jogador')})},600);
-    addEventListener('pointerup',solta);addEventListener('pointercancel',solta);c.addEventListener('pointermove',mexe)}
+
+// ============================================================
+//  11. FERRAMENTA DE RÉGUA
+// ============================================================
+
+const bRegua=botao('📏 Régua',()=>{
+
+  tool=tool==='regua'?'mover':'regua';
+
+  regua=null;
+
+  tela();
+
 });
-c.addEventListener('pointermove',e=>{if(medindo){const[i,j]=casa(e);regua[2]=i;regua[3]=j;desenhar()}});
-addEventListener('pointerup',()=>medindo=false);
+
+$('zoom').after(bRegua);
+
+
+// ============================================================
+//  12. SINALIZAÇÃO POR TOQUE PROLONGADO
+// ============================================================
+
+c.addEventListener('pointerdown',e=>{
+
+  const[i,j]=casa(e);
+
+  segurou=false;
+
+
+  // Modo régua
+
+  if(tool==='regua'){
+
+    medindo=true;
+
+    regua=[i,j,i,j];
+
+    return desenhar();
+
+  }
+
+
+  // Modo movimentação e sinalização
+
+  if(tool==='mover'){
+
+    const px=e.clientX;
+    const py=e.clientY;
+
+    const solta=()=>{
+
+      clearTimeout(espera);
+
+      removeEventListener('pointerup',solta);
+
+      removeEventListener('pointercancel',solta);
+
+      c.removeEventListener('pointermove',mexe);
+
+    };
+
+    const mexe=m=>{
+
+      if(Math.hypot(
+        m.clientX-px,
+        m.clientY-py
+      )>12)solta();
+
+    };
+
+    clearTimeout(espera);
+
+    espera=setTimeout(()=>{
+
+      segurou=true;
+
+      solta();
+
+      gravar('sinais/ultimo',{
+
+        i,
+        j,
+        t:Date.now(),
+
+        nome:
+          atual()?.nome||
+          (mestre?'Mestre':'Jogador')
+
+      });
+
+    },600);
+
+    addEventListener('pointerup',solta);
+
+    addEventListener('pointercancel',solta);
+
+    c.addEventListener('pointermove',mexe);
+
+  }
+
+});
+
+
+// ============================================================
+//  13. MOVIMENTAÇÃO DA RÉGUA
+// ============================================================
+
+c.addEventListener('pointermove',e=>{
+
+  if(medindo){
+
+    const[i,j]=casa(e);
+
+    regua[2]=i;
+    regua[3]=j;
+
+    desenhar();
+
+  }
+
+});
+
+addEventListener('pointerup',()=>{
+  medindo=false;
+});
+
+
+// ============================================================
+//  14. CONTROLE DE CLIQUES NO MAPA
+// ============================================================
+
 const cliqueAntes=c.onclick;
-c.onclick=e=>{if(tool==='regua'||segurou)return;cliqueAntes(e)};
+
+c.onclick=e=>{
+
+  if(tool==='regua'||segurou)return;
+
+  cliqueAntes(e);
+
+};
+
+
+// ============================================================
+//  15. ATUALIZAÇÃO DA TELA
+// ============================================================
 
 const telaAntes=tela;
+
 tela=()=>{
+
   telaAntes();
-  if(tool==='regua')c.style.touchAction='none';else regua=null;
-  bRegua.classList.toggle('on',tool==='regua');
-  if(!(caixa.contains(document.activeElement)&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)))painel();
-  faixa.replaceChildren(...(ini?.lista||[]).map((o,k)=>{const s=el('span',o.n+' · '+o.nome);if(k===ini.vez)s.className='vez';return s}));
+
+  if(tool==='regua')
+    c.style.touchAction='none';
+  else
+    regua=null;
+
+  bRegua.classList.toggle(
+    'on',
+    tool==='regua'
+  );
+
+  if(!(
+    caixa.contains(document.activeElement)&&
+    /INPUT|SELECT|TEXTAREA/.test(
+      document.activeElement.tagName
+    )
+  )){
+    painel();
+  }
+
+  faixa.replaceChildren(
+    ...(ini?.lista||[]).map((o,k)=>{
+
+      const s=el(
+        'span',
+        o.n+' · '+o.nome
+      );
+
+      if(k===ini.vez)
+        s.className='vez';
+
+      return s;
+
+    })
+  );
+
 };
 
-let parar=[],pisca;
-onAuthStateChanged(getAuth(getApp()),u=>{
-  parar.forEach(f=>f());parar=[];if(!u)return;uid=u.uid;
-  const ouvir=(c,f)=>parar.push(onValue(ref(getDatabase(getApp()),c),s=>f(s.val()),()=>{}));
-  ouvir('publico/iniciativa',v=>{ini=v;tela()});
-  ouvir('sinais/ultimo',v=>{if(!v||Date.now()-v.t>8000)return;sinal=v;clearInterval(pisca);pisca=setInterval(desenhar,60);
-    setTimeout(()=>{if(sinal===v){clearInterval(pisca);sinal=null;desenhar()}},3000)});
-  ouvir('sussurros/'+uid,v=>{if(!v||localStorage.getItem('sussurro')==v.t)return;
-    const d=el('div');d.style.cssText='position:fixed;inset:0;z-index:90;display:grid;place-content:center;gap:12px;background:#000d;color:#fff;text-align:center;padding:24px';
-    d.append(el('h2','🤫 O mestre sussurra…'),el('p',v.texto),botao('Fechar',()=>{localStorage.setItem('sussurro',v.t);d.remove()}));document.body.append(d)});
-});
+
+// ============================================================
+//  16. FIREBASE — SINCRONIZAÇÃO EM TEMPO REAL
+// ============================================================
+
+let parar=[],
+    pisca;
+
+onAuthStateChanged(
+  getAuth(getApp()),
+  u=>{
+
+    parar.forEach(f=>f());
+
+    parar=[];
+
+    if(!u)return;
+
+    uid=u.uid;
+
+
+    // Função de escuta do Firebase
+
+    const ouvir=(c,f)=>
+      parar.push(
+        onValue(
+          ref(getDatabase(getApp()),c),
+          s=>f(s.val()),
+          ()=>{}
+        )
+      );
+
+
+    // --------------------------------
+    // XP E NÍVEIS
+    // --------------------------------
+
+    ouvir('publico/xpNiveis',v=>{
+
+      niveis=v||[100];
+
+      tela();
+
+    });
+
+
+    // --------------------------------
+    // INICIATIVA
+    // --------------------------------
+
+    ouvir('publico/iniciativa',v=>{
+
+      ini=v;
+
+      tela();
+
+    });
+
+
+    // --------------------------------
+    // SINAIS NO MAPA
+    // --------------------------------
+
+    ouvir('sinais/ultimo',v=>{
+
+      if(!v||Date.now()-v.t>8000)return;
+
+      sinal=v;
+
+      clearInterval(pisca);
+
+      pisca=setInterval(desenhar,60);
+
+      setTimeout(()=>{
+
+        if(sinal===v){
+
+          clearInterval(pisca);
+
+          sinal=null;
+
+          desenhar();
+
+        }
+
+      },3000);
+
+    });
+
+
+    // --------------------------------
+    // RECEBIMENTO DE SUSSURROS
+    // --------------------------------
+
+    ouvir('sussurros/'+uid,v=>{
+
+      if(
+        !v||
+        localStorage.getItem('sussurro')==v.t
+      )return;
+
+      const d=el('div');
+
+      d.style.cssText=`
+        position:fixed;
+        inset:0;
+        z-index:90;
+        display:grid;
+        place-content:center;
+        gap:12px;
+        background:#000d;
+        color:#fff;
+        text-align:center;
+        padding:24px;
+      `;
+
+      d.append(
+
+        el('h2','🤫 O mestre sussurra…'),
+
+        el('p',v.texto),
+
+        botao('Fechar',()=>{
+
+          localStorage.setItem(
+            'sussurro',
+            v.t
+          );
+
+          d.remove();
+
+        })
+
+      );
+
+      document.body.append(d);
+
+    });
+
+  }
+);
+
+
+// ============================================================
+//  17. INICIALIZAÇÃO FINAL
+// ============================================================
+
 tela();
+
+// ============================================================
+//  FIM DO SISTEMA
+// ============================================================
