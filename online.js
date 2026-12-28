@@ -77,7 +77,7 @@ function desejado() {
     E.nevoa.forEach((l, j) => (d['publico/nevoa/' + j] = l));
     d.visiveis = E.inimigos
       .filter((q) => q.visivel)
-      .map(({ id, nome, icone, chefe, x, y, boneco }) => ({
+      .map(({ id, nome, icone, chefe, x, y, boneco, estados }) => ({
         id,
         nome,
         icone,
@@ -85,6 +85,7 @@ function desejado() {
         x,
         y,
         boneco,
+        estados,
       }));
     for (const k of ['inimigos', 'tipos', 'diario', 'eventos']) d['mestre/' + k] = E[k];
   }
@@ -226,6 +227,7 @@ aoRolar = (t) => {
     'cenas',
     'efeitos',
     'organizar',
+    'extras',
   ])
     try {
       await import('./' + m + '.js');
