@@ -12,9 +12,19 @@ const escolhido=()=>E.inimigos.find(o=>o.id===selI)||atual();
 const css=el('style');css.textContent=`
 body.mestre #esq{padding:8px}
 body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px}
-#tudo{display:none}
+#tudo,#ferr{display:none}
 @media(min-width:761px){
- body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:210px minmax(0,1fr)!important}
+ body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:minmax(0,1fr)!important}
+ body.mestre:not([data-largo]):not([data-cheia])>main{width:95%;margin:0 auto}
+ body.mestre:not([data-largo]):not([data-cheia])>#esq{display:block!important;position:fixed;top:0;left:0;bottom:0;width:min(330px,90vw);overflow:hidden auto;z-index:45;box-sizing:border-box;transform:translateX(-110%);visibility:hidden}
+ body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#esq{transform:none;visibility:visible}
+ body.mestre:not([data-largo]):not([data-cheia])>#ferr{display:block;position:fixed;left:0;top:45%;z-index:46;writing-mode:vertical-rl;padding:14px 6px}
+ body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#ferr{left:min(330px,90vw)}
+ /* organização dentro da aba */
+ body.mestre #esq #tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ body.mestre #esq #tools[hidden]{display:none!important}
+ body.mestre #esq .sub,body.mestre #esq #abasE,body.mestre #esq #grupos{flex-wrap:wrap}
+ body.mestre #esq button{min-width:0;overflow-wrap:anywhere}
  body.mestre:not([data-cheia])>#dir{display:block!important;position:fixed;top:0;right:0;bottom:0;width:min(360px,90vw);overflow-y:auto;z-index:45;box-sizing:border-box;transform:translateX(110%);visibility:hidden}
  body.mestre.aberto:not([data-cheia])>#dir{transform:none;visibility:visible}
  body.mestre:not([data-cheia])>#tudo{display:block;position:fixed;right:0;top:45%;z-index:46;writing-mode:vertical-rl;padding:14px 8px}
@@ -27,6 +37,10 @@ body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px
 #ordemIni .vez{background:#6e1418}
 #heroiXp input,#heroiXp select,#heroiXp textarea{width:100%;box-sizing:border-box;margin:2px 0}`;
 document.body.append(css);
+
+// aba única do lado esquerdo
+const ferr=el('button','🧰 Ferramentas');ferr.id='ferr';document.body.append(ferr);
+ferr.onclick=()=>document.body.dataset.esq=document.body.dataset.esq?'':'1';
 
 // painel único do lado direito
 const tudo=el('button','📋 Painel');tudo.id='tudo';document.body.append(tudo);
