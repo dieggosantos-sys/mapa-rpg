@@ -16,7 +16,7 @@ body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px
  body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:210px minmax(0,1fr)!important}
  body.mestre:not([data-cheia])>#dir{display:block!important;position:fixed;top:0;right:0;bottom:0;width:min(360px,90vw);overflow-y:auto;z-index:45;box-sizing:border-box;transform:translateX(110%);visibility:hidden}
  body.mestre.aberto:not([data-cheia])>#dir{transform:none;visibility:visible}
- body.mestre:not([data-cheia])>#tudo{display:block;position:fixed;right:0;top:45%;z-index:46;writing-mode:vertical-rl;padding:14px 8px}
+ body.mestre:not([data-cheia])>#tudo{display:block;position:fixed;right:0;top:18%;z-index:46;writing-mode:vertical-rl;padding:14px 8px}
  body.mestre.aberto:not([data-cheia])>#tudo{right:min(360px,90vw)}
  body.mestre #dir>.bar:first-of-type{display:none}
  body.mestre #dir #pFicha,body.mestre #dir #pDados,body.mestre #dir #pOrdem{display:block!important}
