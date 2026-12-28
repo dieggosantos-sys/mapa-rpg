@@ -58,6 +58,8 @@ async function foto(){
    cidades:p.cidades??null,
    fundo:p.fundo??null,
    mundo:p.mundo??null,
+   cena:p.cena??null,
+   clima:p.clima??null,
    aberturas:a,
    armadilhas:m.armadilhas??null,
    inimigos:m.inimigos??null,
@@ -83,7 +85,7 @@ async function ir(id){
      aberturas:d.aberturas??null,
      visiveis:lista.filter(q=>q.visivel).map(({id,nome,icone,chefe,x,y})=>({id,nome,icone:icone??null,chefe:chefe??null,x,y}))
    };
-   for(const k of ['mapa','nevoa','cidades','fundo','mundo'])m['publico/'+k]=d[k]??null;
+   for(const k of ['mapa','nevoa','cidades','fundo','mundo','cena','clima'])m['publico/'+k]=d[k]??null;
    for(const k of ['armadilhas','inimigos'])m['mestre/'+k]=d[k]??null;
    for(const o of E.personagens){
      const l=d.lugares?.[o.id];
