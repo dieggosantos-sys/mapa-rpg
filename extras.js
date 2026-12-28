@@ -1,30 +1,19 @@
-// combate, iniciativa, régua, sinal, sussurro, XP e painel do mestre
+// combate, iniciativa, régua, sinal, sussurro e painel do mestre
 import {getApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getDatabase,ref,set,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const el=(t,txt)=>{const e=document.createElement(t);if(txt)e.textContent=txt;return e};
 const gravar=(c,v)=>set(ref(getDatabase(getApp()),c),v).catch(e=>$('msg').textContent='Não salvou: '+e.code);
-let niveis=[100],ini=null,sinal=null,regua=null,medindo=false,espera,segurou=false,uid;
-const precisa=n=>niveis[Math.min(n,niveis.length)-1]||100;
+let ini=null,sinal=null,regua=null,medindo=false,espera,segurou=false,uid;
 const escolhido=()=>E.inimigos.find(o=>o.id===selI)||atual();
 
 const css=el('style');css.textContent=`
 body.mestre #esq{padding:8px}
 body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px}
-#tudo,#ferr{display:none}
+#tudo{display:none}
 @media(min-width:761px){
- body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:minmax(0,1fr)!important}
- body.mestre:not([data-largo]):not([data-cheia])>main{width:95%;margin:0 auto}
- body.mestre:not([data-largo]):not([data-cheia])>#esq{display:block!important;position:fixed;top:0;left:0;bottom:0;width:min(330px,90vw);overflow:hidden auto;z-index:45;box-sizing:border-box;transform:translateX(-110%);visibility:hidden}
- body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#esq{transform:none;visibility:visible}
- body.mestre:not([data-largo]):not([data-cheia])>#ferr{display:block;position:fixed;left:0;top:45%;z-index:46;writing-mode:vertical-rl;padding:14px 6px}
- body.mestre[data-esq="1"]:not([data-largo]):not([data-cheia])>#ferr{left:min(330px,90vw)}
- /* organização dentro da aba */
- body.mestre #esq #tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- body.mestre #esq #tools[hidden]{display:none!important}
- body.mestre #esq .sub,body.mestre #esq #abasE,body.mestre #esq #grupos{flex-wrap:wrap}
- body.mestre #esq button{min-width:0;overflow-wrap:anywhere}
+ body.mestre:not([data-largo]):not([data-cheia]){grid-template-columns:210px minmax(0,1fr)!important}
  body.mestre:not([data-cheia])>#dir{display:block!important;position:fixed;top:0;right:0;bottom:0;width:min(360px,90vw);overflow-y:auto;z-index:45;box-sizing:border-box;transform:translateX(110%);visibility:hidden}
  body.mestre.aberto:not([data-cheia])>#dir{transform:none;visibility:visible}
  body.mestre:not([data-cheia])>#tudo{display:block;position:fixed;right:0;top:45%;z-index:46;writing-mode:vertical-rl;padding:14px 8px}
@@ -38,10 +27,6 @@ body.mestre #esq button{min-height:30px!important;padding:3px 6px;font-size:12px
 #heroiXp input,#heroiXp select,#heroiXp textarea{width:100%;box-sizing:border-box;margin:2px 0}`;
 document.body.append(css);
 
-// aba única do lado esquerdo
-const ferr=el('button','🧰 Ferramentas');ferr.id='ferr';document.body.append(ferr);
-ferr.onclick=()=>document.body.dataset.esq=document.body.dataset.esq?'':'1';
-
 // painel único do lado direito
 const tudo=el('button','📋 Painel');tudo.id='tudo';document.body.append(tudo);
 tudo.onclick=()=>document.body.dataset.aberto=document.body.dataset.aberto?'':'1';
@@ -50,12 +35,6 @@ new MutationObserver(()=>document.body.classList.toggle('aberto',!!document.body
 const caixa=el('div');caixa.id='heroiXp';$('dir').prepend(caixa);
 const faixa=el('div');faixa.id='ordemIni';$('wrap').parentElement.before(faixa);
 
-function darXp(alvos,n){
-  if(!(n>0))return $('msg').textContent='Informe a quantidade de XP.';
-  for(const p of alvos){p.nivel=p.nivel||1;p.xp=(p.xp||0)+n;
-    while(p.xp>=precisa(p.nivel)){p.xp-=precisa(p.nivel);p.nivel++}}
-  $('msg').textContent='+'+n+' XP entregue.';salvar();tela();
-}
 function iniciativa(){
   const lista=[...E.personagens,...E.inimigos.filter(q=>q.visivel&&q.vida>0)]
     .map(o=>({nome:o.nome,n:1+Math.floor(Math.random()*20)})).sort((a,b)=>b.n-a.n);
@@ -64,18 +43,19 @@ function iniciativa(){
 function painel(){
   const meus=E.personagens.filter(p=>mestre||podeEditar(p));
   const cartas=meus.map(p=>{
-    const n=p.nivel||1,barra=el('progress');barra.max=precisa(n);barra.value=p.xp||0;
-    const d=carta(linha('⭐ '+p.nome+' · nível '+n+' · XP '+(p.xp||0)+'/'+precisa(n)),barra,
-      ...(p.poderes||[]).map((t,k)=>{const l=linha('✦ '+t);if(mestre)l.append(botao('✖',()=>{p.poderes.splice(k,1);salvar();tela()}));return l}));
+    const d = carta(
+      linha('✦ Poderes de ' + p.nome),
+      ...(p.poderes || []).map((t, k) => {
+        const l = linha(t);
+        if (mestre) l.append(botao('✖', () => { p.poderes.splice(k, 1); salvar(); tela(); }));
+        return l;
+      }),
+    );
     if(mestre){const i=el('input');i.placeholder='Novo poder (Enter)';
       i.onchange=()=>{const t=i.value.trim();if(!t)return;p.poderes=[...(p.poderes||[]),t];i.blur();salvar();tela()};d.append(i)}
     return d;
   });
   if(!mestre)return caixa.replaceChildren(...cartas);
-  const tab=el('input');tab.value=niveis.join(', ');
-  tab.onchange=()=>{const v=tab.value.split(/[,; ]+/).map(Number).filter(n=>n>0);if(v.length){tab.blur();gravar('publico/xpNiveis',v)}};
-  const qtd=el('input');qtd.type='number';qtd.placeholder='Quantidade de XP';
-  const quem=el('select');for(const[v,n]of[['','Todo o grupo'],...E.personagens.map(p=>[p.id,p.nome])]){const o=el('option',n);o.value=v;quem.append(o)}
   const estados=el('div');estados.className='bar';
   estados.append(...[['🤢','Envenenado'],['💫','Atordoado'],['🛌','Caído'],['🔥','Queimando']].map(([i,n])=>botao(i+' '+n,()=>{
     const o=escolhido();if(!o)return $('msg').textContent='Selecione um herói ou inimigo.';
@@ -84,8 +64,7 @@ function painel(){
   const msg=el('textarea');msg.placeholder='Mensagem secreta';msg.maxLength=600;
   caixa.replaceChildren(el('h2','Combate'),estados,botao('⚔️ Rolar iniciativa',iniciativa),
     botao('⏭️ Próximo',()=>{if(ini)gravar('publico/iniciativa/vez',(ini.vez+1)%ini.lista.length)}),botao('Encerrar combate',()=>gravar('publico/iniciativa',null)),
-    el('h2','Experiência'),linha('XP para cada nível (ex.: 100, 200, 350). O último se repete.'),tab,qtd,quem,
-    botao('🏆 Dar XP',()=>darXp(E.personagens.filter(p=>!quem.value||p.id===quem.value),Number(qtd.value))),...cartas,
+    el('h2', 'Poderes'), ...cartas,
     el('h2','Sussurro'),para,msg,botao('🤫 Enviar',()=>{if(para.value&&msg.value.trim()){gravar('sussurros/'+para.value,{t:Date.now(),texto:msg.value.trim()});msg.value='';$('msg').textContent='Sussurro enviado.'}}));
 }
 
@@ -139,7 +118,6 @@ let parar=[],pisca;
 onAuthStateChanged(getAuth(getApp()),u=>{
   parar.forEach(f=>f());parar=[];if(!u)return;uid=u.uid;
   const ouvir=(c,f)=>parar.push(onValue(ref(getDatabase(getApp()),c),s=>f(s.val()),()=>{}));
-  ouvir('publico/xpNiveis',v=>{niveis=v||[100];tela()});
   ouvir('publico/iniciativa',v=>{ini=v;tela()});
   ouvir('sinais/ultimo',v=>{if(!v||Date.now()-v.t>8000)return;sinal=v;clearInterval(pisca);pisca=setInterval(desenhar,60);
     setTimeout(()=>{if(sinal===v){clearInterval(pisca);sinal=null;desenhar()}},3000)});
