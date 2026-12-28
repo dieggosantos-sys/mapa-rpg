@@ -1,0 +1,60 @@
+{
+  "rules": {
+    "publico": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)"
+    },
+    "visiveis": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)"
+    },
+    "mestre": {
+      ".read": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)",
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)"
+    },
+    "personagens": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)) || (auth != null && ((!data.exists() && newData.child('dono').val() === auth.uid) || (data.child('dono').val() === auth.uid && (!newData.exists() || newData.child('dono').val() === auth.uid))))"
+      }
+    },
+    "rolagens": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid"
+      }
+    },
+    "fichas": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || (auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)))"
+      }
+    },
+    "aberturas": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "chao": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && (!data.exists() || !newData.exists())"
+      }
+    },
+    "entregas": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('de').val() === auth.uid) || (!newData.exists() && (data.child('para').val() === auth.uid || (auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)))))"
+      }
+    },
+    "sinais": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "sussurros": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)"
+      }
+    }
+  }
+}
