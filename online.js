@@ -230,6 +230,7 @@ aoRolar = (t) => {
     'jogo',
     'extras',
     'organizar',
+    'mapa3d',
   ])
     try {
       await import('./' + m + '.js');
