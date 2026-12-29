@@ -58,3 +58,27 @@ campo('Acabamento','fim',[['resina','Resina'],['metal','Metal'],['cristal','Cris
 campo('Cantos','canto',[['vivo','Afiados'],['redondo','Arredondados']]);
 painel.append(previa);$('pDados').append(painel);mostrar();
 new MutationObserver(()=>document.querySelectorAll('#mesa .dado').forEach(d=>vestir(d,Number(d.title.slice(1))))).observe($('mesa'),{childList:true});
+
+// Crítico (todos os dados no máximo) e Falha Crítica (todos em 1); o bônus não conta
+const aviso=document.createElement('style');
+aviso.textContent=`.critico{display:block;width:100%;text-align:center;margin-top:6px;font:900 24px Cinzel,serif;text-shadow:0 2px 3px #000}
+.critico.bom{color:#ffd23f}.critico.ruim{color:#ff5a4a}`;
+document.body.append(aviso);
+function conferir(dados,onde,depois){
+  const d=[...dados];
+  const pronto=d.length&&d.every(e=>!e.classList.contains('rolando'));
+  const texto=!pronto?'':d.every(e=>Number(e.textContent)===Number(e.className.match(/\bd(\d+)\b/)?.[1]))?'✨ Crítico!'
+    :d.every(e=>e.textContent==='1')?'💀 Falha Crítica!':'';
+  let m=onde.querySelector(':scope>.critico');
+  if(!texto)return m?.remove();
+  if(!m){m=document.createElement('strong');depois?depois.after(m):onde.append(m)}
+  const classe='critico '+(texto.includes('Falha')?'ruim':'bom');
+  if(m.textContent!==texto){m.textContent=texto;m.className=classe}
+}
+new MutationObserver(()=>{
+  // no painel de dados de quem rolou
+  conferir(document.querySelectorAll('#mesa .dado'),$('total').parentElement,$('total'));
+  // na rolagem que aparece sobre a mesa para todos
+  const caixa=$('rolagemMesa');
+  if(caixa)conferir(caixa.querySelectorAll('.dado'),caixa);
+}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
