@@ -25,6 +25,16 @@ const gerarId = () => Date.now().toString(36);
 const avisar = (texto) => ($('msg').textContent = texto);
 const erro = (e) => avisar('Não consegui trocar o cenário: ' + (e.code || e.message));
 
+// Mantém a mesma estrutura pública usada por online.js ao sincronizar inimigos.
+// A lista é filtrada para que os jogadores recebam apenas inimigos visíveis.
+function prepararInimigosVisiveis(inimigos) {
+  return Object.values(inimigos || {})
+    .filter((q) => q && q.visivel)
+    .map(({ id, nome, icone, chefe, x, y, boneco }) => ({
+      id, nome, icone, chefe, x, y, boneco,
+    }));
+}
+
 let cenas = {};
 let atualId = null;
 let ocupado = false;
@@ -132,7 +142,7 @@ async function ir(id) {
       'mestre/cenaAtual': id,
       ['mestre/cenas/' + atualId + '/dados']: await foto(),
       aberturas: d.aberturas ?? null,
-      visiveis: window.paraJogadores(Object.values(d.inimigos || {})),
+      visiveis: prepararInimigosVisiveis(d.inimigos),
     };
 
     for (const k of ['mapa', 'nevoa', 'cidades', 'fundo', 'mundo', 'cena', 'clima', 'relevo']) {
