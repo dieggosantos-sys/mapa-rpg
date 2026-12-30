@@ -45,6 +45,9 @@ let chefe=false;
 let pronto=false;
 let agendado=false;
 
+// Estado mínimo da sessão exposto aos módulos clássicos da interface.
+window.MAPA_RPG_SESSAO={uid:null,mestre:false,pronto:false};
+
 const R={};
 const cache={};
 
@@ -124,7 +127,9 @@ function desejado(){
   }
 
   E.personagens.forEach((p,k)=>{
-    if(!p.dono)p.dono=uid;
+    // Só o mestre pode atribuir personagens antigos sem proprietário.
+    // Jogadores nunca devem reivindicar bonecos alheios ao carregar a campanha.
+    if(chefe&&!p.dono)p.dono=uid;
     if(chefe)p.ord=k;
     else p.ord??=Date.now();
     if(chefe||p.dono===uid)d['personagens/'+p.id]=p;
@@ -238,6 +243,7 @@ onAuthStateChanged(auth,async u=>{
   if(!u)return;
 
   uid=u.uid;
+  window.MAPA_RPG_SESSAO.uid=uid;
   aviso.textContent='Carregando a mesa…';
   entrar.hidden=true;
 
@@ -247,6 +253,7 @@ onAuthStateChanged(auth,async u=>{
   }catch(e){
     chefe=false;
   }
+  window.MAPA_RPG_SESSAO.mestre=chefe;
 
   const nos=['publico','personagens','rolagens',chefe?'mestre':'visiveis'];
   const vistos=new Set();
@@ -261,6 +268,7 @@ onAuthStateChanged(auth,async u=>{
 
       if(!pronto){
         pronto=true;
+        window.MAPA_RPG_SESSAO.pronto=true;
         mestre=chefe;
         document.body.classList.toggle('mestre',mestre);
         tool='mover';
@@ -291,7 +299,7 @@ onAuthStateChanged(auth,async u=>{
 });
 
 salvar=enviar;
-podeEditar=p=>chefe||p.dono===uid;
+podeEditar=p=>!!p&&(chefe||!!uid&&p.dono===uid);
 
 // Salva também a aparência escolhida pelo jogador para que os outros
 // recebam a mesma skin ao visualizar a rolagem.
@@ -312,7 +320,7 @@ aoRolar=t=>{
 // dados.js = aparência, preferências e críticos dos dados.
 // ==========================================
 
-const BUILD_ID='2026-12-30-fix-extras-03';
+const BUILD_ID='2026-12-30-organizacao-propriedade-05';
 window.MAPA_RPG_BUILD=BUILD_ID;
 document.documentElement.dataset.mapaRpgBuild=BUILD_ID;
 console.info('[Mapa RPG] Build carregado:',BUILD_ID);
