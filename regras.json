@@ -32,7 +32,10 @@
     },
     "aberturas": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(brunnogomesos|dieggo\\.gamers)@gmail\\.com$/)",
+      "$id": {
+        ".write": "auth != null && newData.val() === true"
+      }
     },
     "chao": {
       ".read": "auth != null",
