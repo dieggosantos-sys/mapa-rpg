@@ -1,9 +1,17 @@
-import {getApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getDatabase,ref,set,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import { getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {
+  getAuth,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  getDatabase,
+  ref,
+  set,
+  onValue,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 // Tema "Cavaleiros do Arco": pedra e ouro forjado + energia ciano de super-herói
-const css=`
+const css = `
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@500;700&display=swap');
 :root{color-scheme:dark;--bg:#080b16;--fg:#e8eefc;--card:#141b30;--ac:#d92645;--ouro:#f0c35a;--arco:#43e0ff;
  --canto:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
@@ -62,50 +70,90 @@ body .cartaH .status b{color:var(--ouro)}
  body>button[style*="fixed"]{bottom:calc(128px + env(safe-area-inset-bottom,0px))!important}
 }
 @media(prefers-reduced-motion:reduce){button:active{transform:none}}`;
-const estilo=document.createElement('style');estilo.textContent=css;document.head.append(estilo);
+const estilo = document.createElement('style');
+estilo.textContent = css;
+document.head.append(estilo);
 
 // menu do celular
-document.querySelector('body>aside:not(#esq)').id='dir';
-const nav=document.createElement('nav');nav.id='nav';
-const itens=[['🗺️ Mapa','mapa'],['🦸 Ficha','dir','abaFicha'],['🎲 Dados','dir','abaDados'],['⚔️ Ordem','dir','abaOrdem',1],['👑 Mestre','mestre',null,1]];
-for(const [nome,vista,aba,so] of itens){
-  const b=document.createElement('button');b.textContent=nome;if(so)b.className='so';
-  b.onclick=()=>{
-    if(aba)$(aba).click();
-    document.body.dataset.v=vista;
-    for(const o of nav.children)o.classList.toggle('on',o===b);
-    scrollTo(0,0);
+document.querySelector('body>aside:not(#esq)').id = 'dir';
+const nav = document.createElement('nav');
+nav.id = 'nav';
+const itens = [
+  ['🗺️ Mapa', 'mapa'],
+  ['🦸 Ficha', 'dir', 'abaFicha'],
+  ['🎲 Dados', 'dir', 'abaDados'],
+  ['⚔️ Ordem', 'dir', 'abaOrdem', 1],
+  ['👑 Mestre', 'mestre', null, 1],
+];
+for (const [nome, vista, aba, so] of itens) {
+  const b = document.createElement('button');
+  b.textContent = nome;
+  if (so) b.className = 'so';
+  b.onclick = () => {
+    if (aba) $(aba).click();
+    document.body.dataset.v = vista;
+    for (const o of nav.children) o.classList.toggle('on', o === b);
+    scrollTo(0, 0);
   };
   nav.append(b);
 }
-document.body.append(nav);nav.firstChild.click();
+document.body.append(nav);
+nav.firstChild.click();
 
 // imagem do mapa (o mestre envia, todos veem)
-const db=getDatabase(getApp()),onde=ref(db,'publico/fundo');
-const avisar=t=>$('msg').textContent=t;
-function mostrar(src){
-  if(!src)src=CONFIG.imagem;
-  if(!src){temFundo=false;desenhar();return}
-  fundo.onload=()=>{temFundo=true;desenhar()};
-  fundo.src=src;
+const db = getDatabase(getApp()),
+  onde = ref(db, 'publico/fundo');
+const avisar = (t) => ($('msg').textContent = t);
+function mostrar(src) {
+  if (!src) src = CONFIG.imagem;
+  if (!src) {
+    temFundo = false;
+    desenhar();
+    return;
+  }
+  fundo.onload = () => {
+    temFundo = true;
+    desenhar();
+  };
+  fundo.onerror = () => {
+    temFundo = false;
+    desenhar();
+    avisar('Não achei a imagem do mapa.');
+  };
+  fundo.src = src;
 }
-const rotulo=document.createElement('label'),arquivo=document.createElement('input');
-arquivo.type='file';arquivo.accept='image/*';
-rotulo.append(`🖼️ Imagem do mapa (proporção ${CONFIG.largura}:${CONFIG.altura}) `,arquivo);
-const tirar=document.createElement('button');tirar.textContent='Tirar imagem do mapa';
-$('mestreBar').prepend(rotulo,tirar);
-arquivo.onchange=async()=>{
-  const f=arquivo.files[0];arquivo.value='';if(!f)return;
-  try{
+const rotulo = document.createElement('label'),
+  arquivo = document.createElement('input');
+arquivo.type = 'file';
+arquivo.accept = 'image/*';
+rotulo.append(`🖼️ Imagem do mapa (proporção ${CONFIG.largura}:${CONFIG.altura}) `, arquivo);
+const tirar = document.createElement('button');
+tirar.textContent = 'Tirar imagem do mapa';
+$('mestreBar').prepend(rotulo, tirar);
+arquivo.onchange = async () => {
+  const f = arquivo.files[0];
+  arquivo.value = '';
+  if (!f) return;
+  try {
     avisar('Enviando o mapa…');
-    const b=await createImageBitmap(f),k=Math.min(1,1800/Math.max(b.width,b.height)),t=document.createElement('canvas');
-    t.width=Math.round(b.width*k);t.height=Math.round(b.height*k);
-    t.getContext('2d').drawImage(b,0,0,t.width,t.height);
-    await set(onde,t.toDataURL('image/jpeg',.82));
+    const b = await createImageBitmap(f),
+      k = Math.min(1, 1800 / Math.max(b.width, b.height)),
+      t = document.createElement('canvas');
+    t.width = Math.round(b.width * k);
+    t.height = Math.round(b.height * k);
+    t.getContext('2d').drawImage(b, 0, 0, t.width, t.height);
+    await set(onde, t.toDataURL('image/jpeg', 0.82));
     avisar('Mapa enviado!');
-  }catch(e){avisar('Não consegui enviar a imagem: '+(e.code||e.message))}
+  } catch (e) {
+    avisar('Não consegui enviar a imagem: ' + (e.code || e.message));
+  }
 };
-tirar.onclick=()=>set(onde,null).catch(e=>avisar('Erro: '+(e.code||e.message)));
-onAuthStateChanged(getAuth(getApp()),u=>{
-  if(u)onValue(onde,s=>mostrar(s.val()),e=>avisar('Sem acesso à imagem do mapa: '+e.code));
+tirar.onclick = () => set(onde, null).catch((e) => avisar('Erro: ' + (e.code || e.message)));
+onAuthStateChanged(getAuth(getApp()), (u) => {
+  if (u)
+    onValue(
+      onde,
+      (s) => mostrar(s.val()),
+      (e) => avisar('Sem acesso à imagem do mapa: ' + e.code),
+    );
 });
