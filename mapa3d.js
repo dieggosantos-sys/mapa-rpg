@@ -1,7 +1,14 @@
 // ───── Barra de ícones e visão 3D do mapa (carrega por último) ─────
 import { getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import {
+  getAuth,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  getDatabase,
+  ref,
+  onValue,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const TRES = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -141,7 +148,12 @@ function material(chave, imagem, simbolo) {
     g.fillText(simbolo, 128, 250);
   }
 
-  const novo = new THREE.SpriteMaterial({ map: textura, transparent: true, alphaTest: 0.1 });
+  const novo = new THREE.SpriteMaterial({
+    map: textura,
+    transparent: true,
+    alphaTest: 0.1,
+    depthTest: false, // a miniatura nunca fica escondida atrás das árvores
+  });
   materiais.set(id, novo);
   return novo;
 }
@@ -177,6 +189,9 @@ function montar() {
   chao.scale.set(W, H, 1);
   chao.material.map.needsUpdate = true;
 
+  // o relevo tem o próprio cache: sai do grupo sem ser descartado
+  grupo.children.filter((o) => o.userData.relevo).forEach((o) => grupo.remove(o));
+
   // libera a memória dos blocos antigos
   grupo.traverse((o) => {
     if (o.isSprite) return;
@@ -184,6 +199,7 @@ function montar() {
     o.material?.dispose();
   });
   grupo.clear();
+  window.relevo3d?.(THREE, grupo, escondido);
 
   for (const chave of Object.keys(mundo.paredes || {})) {
     const [i, j] = chave.split('_').map(Number);
@@ -209,6 +225,7 @@ function montar() {
     mini.center.set(0.5, 0);
     mini.scale.set(tamanho, tamanho, 1);
     mini.position.set(x3, 0, z3);
+    mini.renderOrder = 1;
     grupo.add(mini);
   }
 }
