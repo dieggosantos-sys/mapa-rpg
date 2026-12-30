@@ -72,10 +72,13 @@ modoCheio(false);
   function mostrar(forcar){
     if(!eu)return;
     lista.replaceChildren();
-    for(const id of new Set([eu.uid,...Object.keys(fichas)])){
+    // Mestre pode consultar todas as fichas; jogador só vê a própria.
+    const ids=mestre?new Set([eu.uid,...Object.keys(fichas)]):[eu.uid];
+    for(const id of ids){
       const o=novo('option',(fichas[id]?.nome||'Sem nome')+(id===eu.uid?' (minha)':''));
       o.value=id;lista.append(o);
     }
+    lista.hidden=!mestre;
     lista.value=vendo;
     const pode=mestre||vendo===eu.uid;
     arquivo.hidden=gravar.hidden=!pode;
