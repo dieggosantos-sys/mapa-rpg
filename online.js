@@ -312,6 +312,11 @@ aoRolar=t=>{
 // dados.js = aparência, preferências e críticos dos dados.
 // ==========================================
 
+const BUILD_ID='2026-12-30-fix-extras-03';
+window.MAPA_RPG_BUILD=BUILD_ID;
+document.documentElement.dataset.mapaRpgBuild=BUILD_ID;
+console.info('[Mapa RPG] Build carregado:',BUILD_ID);
+
 const MODULOS=[
   {arquivo:'tema.js'},
   {arquivo:'ficha.js'},
@@ -335,6 +340,9 @@ const MODULOS=[
   for(const modulo of MODULOS){
     try{
       const endereco=new URL(modulo.arquivo,import.meta.url);
+      // O parâmetro de versão impede que o navegador reutilize uma cópia
+      // antiga do módulo depois de substituir os arquivos do programa.
+      endereco.searchParams.set('v',BUILD_ID);
       await import(endereco.href);
     }catch(e){
       console.error('Falha ao carregar '+modulo.arquivo,e);
@@ -374,5 +382,15 @@ const MODULOS=[
     #ficha input:not([type=color]){max-width:100%}
   `;
   document.body.append(css);
-  tela();
+  try{
+    tela();
+  }catch(e){
+    console.error('[Mapa RPG] Falha na renderização após carregar os módulos:',e);
+    const mensagem=$('msg');
+    if(mensagem){
+      mensagem.textContent='Os módulos foram carregados, mas a interface falhou ao atualizar: '+(e?.message||String(e));
+      mensagem.title=e?.stack||mensagem.textContent;
+      mensagem.dataset.erroModulo='renderizacao-final';
+    }
+  }
 })();
