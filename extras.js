@@ -43,6 +43,7 @@ const gravar=(c,v)=>
     .catch(e=>$('msg').textContent='Não salvou: '+e.code);
 
 let niveis=[100],
+    gruposPainelAbertos={combate:true,experiencia:false,sussurro:false},
     ini=null,
     sinal=null,
     regua=null,
@@ -54,6 +55,14 @@ let niveis=[100],
 
 const precisa=n=>
   niveis[Math.min(n,niveis.length)-1]||100;
+
+function grupoDobrav(elKey,titulo,conteudo){
+  const d=el('details'),resumo=el('summary',titulo);
+  d.open=!!gruposPainelAbertos[elKey];
+  d.append(resumo,...conteudo);
+  d.addEventListener('toggle',()=>{gruposPainelAbertos[elKey]=d.open;});
+  return d;
+}
 
 const escolhido=()=>
   E.inimigos.find(o=>o.id===selI)||atual();
@@ -1045,66 +1054,31 @@ function painel(){
   const encerrar=botao('Encerrar combate',encerrarIniciativa);
   encerrar.disabled=!ini;
 
-  caixa.replaceChildren(
-
-    el('h2','Combate'),
-
-    estados,
-
-    painelIniciativa,
-
-    iniciar,
-    proximo,
-    voltar,
-    refazer,
-    encerrar,
-
-
-    el('h2','Experiência'),
-
-    linha(
-      'XP para cada nível (ex.: 100, 200, 350). O último se repete.'
-    ),
-
-    tab,
-    qtd,
-    quem,
-
+  const combate=grupoDobrav('combate','⚔️ Combate e iniciativa',[
+    estados,painelIniciativa,iniciar,proximo,voltar,refazer,encerrar
+  ]);
+  const experiencia=grupoDobrav('experiencia','⭐ Experiência, níveis e poderes',[
+    linha('XP para cada nível (ex.: 100, 200, 350). O último se repete.'),
+    tab,qtd,quem,
     botao('🏆 Dar XP',()=>{
       darXp(
-        E.personagens.filter(
-          p=>!quem.value||p.id===quem.value
-        ),
+        E.personagens.filter(p=>!quem.value||p.id===quem.value),
         Number(qtd.value)
       );
     }),
-
-    ...cartas,
-
-
-    el('h2','Sussurro'),
-
-    para,
-    msg,
-
+    ...cartas
+  ]);
+  const sussurro=grupoDobrav('sussurro','🤫 Mensagens privadas',[
+    para,msg,
     botao('🤫 Enviar',()=>{
-
       if(para.value&&msg.value.trim()){
-
-        gravar('sussurros/'+para.value,{
-          t:Date.now(),
-          texto:msg.value.trim()
-        });
-
+        gravar('sussurros/'+para.value,{t:Date.now(),texto:msg.value.trim()});
         msg.value='';
-
         $('msg').textContent='Sussurro enviado.';
-
       }
-
     })
-
-  );
+  ]);
+  caixa.replaceChildren(combate,experiencia,sussurro);
 
 }
 
