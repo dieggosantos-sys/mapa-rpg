@@ -33,6 +33,13 @@ const app = initializeApp({
 const auth=getAuth(app);
 const db=getDatabase(app);
 
+// Compartilha a mesma instância do Firebase com os módulos carregados depois.
+// Isso evita que extras.js tente recuperar/criar uma instância diferente.
+window.MAPA_RPG_FIREBASE=Object.freeze({
+  app,auth,db,
+  ref,set,get,push,onValue,onAuthStateChanged
+});
+
 let uid;
 let chefe=false;
 let pronto=false;
@@ -327,12 +334,16 @@ const MODULOS=[
 (async()=>{
   for(const modulo of MODULOS){
     try{
-      await import('./'+modulo.arquivo);
+      const endereco=new URL(modulo.arquivo,import.meta.url);
+      await import(endereco.href);
     }catch(e){
       console.error('Falha ao carregar '+modulo.arquivo,e);
       const mensagem=$('msg');
       if(mensagem){
-        mensagem.textContent='Erro ao carregar '+modulo.arquivo;
+        const detalhe=e?.message||String(e);
+        mensagem.textContent='Erro ao carregar '+modulo.arquivo+': '+detalhe;
+        mensagem.dataset.erroModulo=modulo.arquivo;
+        mensagem.title=e?.stack||detalhe;
       }
     }
   }
