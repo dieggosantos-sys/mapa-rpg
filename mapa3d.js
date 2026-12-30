@@ -10,6 +10,12 @@ const TRES = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 let THREE, cena, camera, motor, chao, grupo;
 let mundo = {};
 let abertas = {};
+let armadilhas = {};
+let raycaster, mouseNdc;
+let modoSelecao3d = false;
+let selecaoAtual = null;
+let helperSelecao = null;
+const pressionados = new Map();
 let ligado = false;
 let mudou = true;
 const materiais = new Map();
@@ -31,7 +37,10 @@ css.textContent = `
   touch-action: none; cursor: grab;
 }
 #tres[hidden] { display: none }
-#tres canvas { display: block }`;
+#tres canvas { display: block }
+#infoSelecao3d { position:absolute; top:10px; left:10px; z-index:6; max-width:min(360px,calc(100% - 20px)); padding:8px 12px; border:1px solid #d8b52f; border-radius:9px; background:#17130de8; color:#ffe58b; font:600 13px system-ui; pointer-events:none; box-shadow:0 2px 12px #0008; }
+#infoSelecao3d:empty { display:none }
+#icones button.on { outline:2px solid #ffe34a; box-shadow:0 0 12px #ffd00099 }`;
 document.head.append(css);
 
 // ───── Área do mapa ─────
@@ -46,6 +55,10 @@ if (!moldura) {
 const tela3d = document.createElement('div');
 tela3d.id = 'tres';
 tela3d.hidden = true;
+const infoSelecao3d = document.createElement('div');
+infoSelecao3d.id = 'infoSelecao3d';
+infoSelecao3d.textContent = 'Ative 🟨 Selecionar e clique em um item.';
+tela3d.append(infoSelecao3d);
 
 const icones = document.createElement('div');
 icones.id = 'icones';
@@ -68,11 +81,26 @@ const botaoComTexto = (texto) =>
 const botao3d = icone('🧊', 'Visão 3D', alternar);
 icone('✋', 'Mover', () => {
   tool = 'mover';
+  modoSelecao3d = false;
+  botaoSelecao3d.classList.remove('on');
+  tela3d.style.cursor = 'grab';
   tela();
 });
 icone('📏', 'Régua', () => botaoComTexto('Régua')?.click());
 icone('🎒', 'Bolsa', () => $('bolsaBotao')?.click());
 icone('⛶', 'Tela cheia', () => botaoComTexto('ela cheia')?.click());
+const botaoSelecao3d = icone('🟨', 'Selecionar itens 3D', () => {
+  modoSelecao3d = !modoSelecao3d;
+  botaoSelecao3d.classList.toggle('on', modoSelecao3d);
+  botaoSelecao3d.title = modoSelecao3d ? 'Seleção 3D ativa — clique em um item' : 'Selecionar itens 3D';
+  tela3d.style.cursor = modoSelecao3d ? 'crosshair' : 'grab';
+  if (modoSelecao3d) infoSelecao3d.textContent = selecaoAtual
+    ? `Selecionado: ${selecaoAtual.nome} · ${selecaoAtual.i + 1}, ${selecaoAtual.j + 1}`
+    : 'Seleção ativa: clique em uma porta, parede, peça ou terreno.';
+  else infoSelecao3d.textContent = selecaoAtual
+    ? `Selecionado: ${selecaoAtual.nome} · ${selecaoAtual.i + 1}, ${selecaoAtual.j + 1}`
+    : 'Ative 🟨 Selecionar e clique em um item.';
+});
 
 // ───── Texturas procedurais de alta resolução ─────
 function texturaProcedural(tipo) {
@@ -233,6 +261,8 @@ async function alternar() {
 
 async function preparar() {
   THREE = await import(TRES);
+  raycaster = new THREE.Raycaster();
+  mouseNdc = new THREE.Vector2();
 
   motor = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
   motor.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -364,6 +394,11 @@ function paredes3d() {
     matriz.updateMatrix();
     topo.setMatrixAt(n, matriz.matrix);
   }
+  const selecoes = lista.map(({ i, j }) => ({
+    key: `parede:${i}:${j}`, tipo: 'parede', categoria: 'Parede', nome: 'Parede', i, j,
+  }));
+  corpo.userData.mapaInstancias = selecoes;
+  topo.userData.mapaInstancias = selecoes;
   corpo.castShadow = topo.castShadow = true;
   corpo.receiveShadow = topo.receiveShadow = true;
   corpo.instanceMatrix.needsUpdate = topo.instanceMatrix.needsUpdate = true;
@@ -373,10 +408,12 @@ function paredes3d() {
 }
 
 // ───── Porta de madeira: batente, tábuas, ferragens e dobradiça móvel ─────
-function porta3d(i, j, aberta) {
+function porta3d(i, j, aberta, lado = 'norte', dobradicaLado = 'esquerda') {
   const [x3, z3] = lugar(i, j);
   const conjunto = new THREE.Group();
   conjunto.position.set(x3, 0, z3);
+  conjunto.rotation.y = ({ norte: 0, leste: Math.PI / 2, sul: Math.PI, oeste: -Math.PI / 2 })[lado] ?? 0;
+  conjunto.userData.selecao = { key: `porta:${i}:${j}`, tipo: 'porta', categoria: 'Porta', nome: `Porta (${lado})`, i, j };
   const madeira = material3d('madeira');
   const escura = material3d('madeiraEscura');
   const metal = material3d('metal');
@@ -389,8 +426,10 @@ function porta3d(i, j, aberta) {
   colocar(new THREE.BoxGeometry(1.0, 0.08, 0.28), pedra, [0, 0.04, 0], conjunto);
 
   const dobradica = new THREE.Group();
-  dobradica.position.set(-0.385, 0.08, 0.02);
+  const direita = dobradicaLado === 'direita';
+  dobradica.position.set(direita ? 0.385 : -0.385, 0.08, 0.02);
   const folha = new THREE.Group();
+  folha.scale.x = direita ? -1 : 1;
   colocar(new THREE.BoxGeometry(0.77, 1.38, 0.105), madeira, [0.385, 0.69, 0], folha);
 
   // Rebaixos decorativos nas duas folhas da porta.
@@ -412,7 +451,7 @@ function porta3d(i, j, aberta) {
 
   dobradica.add(folha);
   // A folha gira em torno do eixo da dobradiça quando a porta abre.
-  dobradica.rotation.y = aberta ? -Math.PI * 0.47 : 0;
+  dobradica.rotation.y = aberta ? (direita ? Math.PI : -Math.PI) * 0.47 : 0;
   conjunto.add(dobradica);
 
   for (const y of [0.34, 1.13]) {
@@ -421,8 +460,127 @@ function porta3d(i, j, aberta) {
   grupo.add(conjunto);
 }
 
+// ───── Armadilhas e seleção visual de objetos 3D ─────
+function armadilha3d(i, j, dados) {
+  const [x3, z3] = lugar(i, j);
+  const item = new THREE.Group();
+  item.position.set(x3, 0, z3);
+  item.userData.selecao = {
+    key: `armadilha:${i}:${j}`, tipo: 'armadilha', categoria: 'Armadilha',
+    nome: dados.usada ? 'Armadilha disparada' : 'Armadilha', i, j,
+  };
+  colocar(new THREE.BoxGeometry(0.68, 0.055, 0.68), material3d('metal'), [0, 0.055, 0], item);
+  for (let n = 0; n < 4; n++) {
+    const a = n * Math.PI / 2 + Math.PI / 4;
+    const espinho = colocar(new THREE.ConeGeometry(0.075, 0.28, 6), material3d(dados.usada ? 'madeiraEscura' : 'metal'),
+      [Math.cos(a) * 0.2, 0.19, Math.sin(a) * 0.2], item);
+    espinho.rotation.z = Math.cos(a) * 0.35;
+    espinho.rotation.x = Math.sin(a) * 0.35;
+  }
+  const aro = colocar(new THREE.TorusGeometry(0.25, 0.018, 6, 20), material3d('metal'), [0, 0.09, 0], item);
+  aro.rotation.x = Math.PI / 2;
+  grupo.add(item);
+}
+
+function limparDestaque3d() {
+  if (!helperSelecao) return;
+  cena?.remove(helperSelecao);
+  helperSelecao.geometry?.dispose();
+  helperSelecao.material?.dispose();
+  helperSelecao = null;
+}
+
+function caixaInstancia(objeto, indice) {
+  if (!objeto.geometry.boundingBox) objeto.geometry.computeBoundingBox();
+  const matriz = new THREE.Matrix4();
+  objeto.getMatrixAt(indice, matriz);
+  matriz.premultiply(objeto.matrixWorld);
+  return objeto.geometry.boundingBox.clone().applyMatrix4(matriz);
+}
+
+function caixaDaSelecao(meta) {
+  const caixa = new THREE.Box3();
+  caixa.makeEmpty();
+  if (meta.tipo === 'terreno') {
+    const x = meta.i - W / 2;
+    const z = meta.j - H / 2;
+    caixa.set(new THREE.Vector3(x, -0.02, z), new THREE.Vector3(x + 1, 0.12, z + 1));
+    return caixa;
+  }
+
+  grupo.updateMatrixWorld(true);
+  grupo.traverse((objeto) => {
+    const selecao = objeto.userData?.selecao;
+    if (selecao?.key === meta.key) caixa.union(new THREE.Box3().setFromObject(objeto));
+    const instancias = objeto.userData?.mapaInstancias;
+    if (objeto.isInstancedMesh && instancias) {
+      for (let n = 0; n < instancias.length; n++) {
+        if (instancias[n]?.key === meta.key) caixa.union(caixaInstancia(objeto, n));
+      }
+    }
+  });
+  return caixa;
+}
+
+function destacarMeta3d(meta) {
+  limparDestaque3d();
+  if (!meta) return;
+  const caixa = caixaDaSelecao(meta);
+  if (caixa.isEmpty()) {
+    infoSelecao3d.textContent = `Selecionado: ${meta.nome || meta.categoria || 'Item'} (sem geometria visível)`;
+    return;
+  }
+  caixa.expandByScalar(0.045);
+  if (caixa.max.y - caixa.min.y < 0.09) { caixa.min.y -= 0.045; caixa.max.y += 0.045; }
+  helperSelecao = new THREE.Box3Helper(caixa, new THREE.Color('#ffe12e'));
+  helperSelecao.material.depthTest = false;
+  helperSelecao.material.depthWrite = false;
+  helperSelecao.material.transparent = true;
+  helperSelecao.material.opacity = 1;
+  helperSelecao.renderOrder = 999;
+  cena.add(helperSelecao);
+  const pos = meta.i !== undefined ? ` · célula ${meta.i + 1}, ${meta.j + 1}` : '';
+  infoSelecao3d.textContent = `🟨 ${meta.categoria || 'Item'}: ${meta.nome || 'Selecionado'}${pos}`;
+}
+
+function metaDoAcerto(acerto) {
+  const objeto = acerto.object;
+  if (objeto?.isInstancedMesh && Number.isInteger(acerto.instanceId)) {
+    return objeto.userData?.mapaInstancias?.[acerto.instanceId] || null;
+  }
+  let atual = objeto;
+  while (atual && atual !== cena) {
+    if (atual.userData?.selecao) return atual.userData.selecao;
+    atual = atual.parent;
+  }
+  if (objeto === chao) {
+    const i = limitar(Math.floor(acerto.point.x + W / 2), 0, W - 1);
+    const j = limitar(Math.floor(acerto.point.z + H / 2), 0, H - 1);
+    return { key: `terreno:${i}:${j}`, tipo: 'terreno', categoria: 'Terreno', nome: 'Quadrado do mapa', i, j };
+  }
+  return null;
+}
+
+function selecionarNo3d(e) {
+  if (!raycaster || !grupo || !camera) return;
+  const ret = tela3d.getBoundingClientRect();
+  mouseNdc.set(((e.clientX - ret.left) / ret.width) * 2 - 1, -((e.clientY - ret.top) / ret.height) * 2 + 1);
+  raycaster.setFromCamera(mouseNdc, camera);
+  const acertos = raycaster.intersectObjects([chao, ...grupo.children], true);
+  let meta = null;
+  for (const acerto of acertos) {
+    meta = metaDoAcerto(acerto);
+    if (meta) break;
+  }
+  selecaoAtual = meta;
+  destacarMeta3d(meta);
+  if (!meta) infoSelecao3d.textContent = 'Nenhum item selecionável neste ponto.';
+}
+
 // ───── Montagem da cena ─────
 function montar() {
+  const selecaoAnterior = selecaoAtual;
+  limparDestaque3d();
   mudou = false;
   chao.scale.set(W, H, 1);
   chao.material.map.needsUpdate = true;
@@ -445,7 +603,26 @@ function montar() {
 
   for (const chave of Object.keys(mundo.portas || {})) {
     const [i, j] = chave.split('_').map(Number);
-    if (!escondido(i, j)) porta3d(i, j, !!abertas[chave]);
+    const dados = mundo.portas[chave] || {};
+    if (!escondido(i, j)) porta3d(i, j, !!abertas[chave], dados.lado || 'norte', dados.dobradica || 'esquerda');
+  }
+
+  if (mestre) {
+    for (const chave of Object.keys(armadilhas || {})) {
+      const [i, j] = chave.split('_').map(Number);
+      if (!escondido(i, j)) armadilha3d(i, j, armadilhas[chave] || {});
+    }
+  }
+
+  for (const cidade of E.cidades || []) {
+    if (escondido(cidade.x, cidade.y)) continue;
+    const mini = new THREE.Sprite(material('cidade', null, '🏰'));
+    const [x3, z3] = lugar(cidade.x, cidade.y);
+    mini.center.set(0.5, 0);
+    mini.scale.set(1.05, 1.05, 1);
+    mini.position.set(x3, 0.02, z3);
+    mini.userData.selecao = { key: `cidade:${cidade.id || cidade.nome}`, tipo: 'cidade', categoria: 'Cidade', nome: cidade.nome || 'Cidade', i: cidade.x, j: cidade.y };
+    grupo.add(mini);
   }
 
   const pecas = [
@@ -462,8 +639,17 @@ function montar() {
     mini.center.set(0.5, 0);
     mini.scale.set(tamanho, tamanho, 1);
     mini.position.set(x3, 0.015, z3);
+    const personagem = E.personagens.includes(o);
+    mini.userData.selecao = {
+      key: `${personagem ? 'personagem' : 'inimigo'}:${o.id}`,
+      tipo: personagem ? 'personagem' : 'inimigo',
+      categoria: personagem ? 'Personagem' : (o.chefe ? 'Chefe' : (o.npc ? 'NPC' : 'Inimigo')),
+      nome: o.nome || 'Personagem', i: o.x, j: o.y,
+    };
     grupo.add(mini);
   }
+  selecaoAtual = selecaoAnterior;
+  if (selecaoAtual) destacarMeta3d(selecaoAtual);
 }
 
 function quadro() {
@@ -499,11 +685,15 @@ const abertura = () => {
 tela3d.addEventListener('pointerdown', (e) => {
   tela3d.setPointerCapture(e.pointerId);
   dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pressionados.set(e.pointerId, { x: e.clientX, y: e.clientY, moveu: false });
+  if (dedos.size > 1) for (const p of pressionados.values()) p.moveu = true;
 });
 
 tela3d.addEventListener('pointermove', (e) => {
   const antes = dedos.get(e.pointerId);
   if (!antes) return;
+  const press = pressionados.get(e.pointerId);
+  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) press.moveu = true;
 
   const separacao = dedos.size === 2 ? abertura() : 0;
   dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -516,9 +706,16 @@ tela3d.addEventListener('pointermove', (e) => {
   }
 });
 
-for (const tipo of ['pointerup', 'pointercancel']) {
-  tela3d.addEventListener(tipo, (e) => dedos.delete(e.pointerId));
-}
+tela3d.addEventListener('pointerup', (e) => {
+  const press = pressionados.get(e.pointerId);
+  if (modoSelecao3d && press && !press.moveu && e.button !== 2) selecionarNo3d(e);
+  pressionados.delete(e.pointerId);
+  dedos.delete(e.pointerId);
+});
+tela3d.addEventListener('pointercancel', (e) => {
+  pressionados.delete(e.pointerId);
+  dedos.delete(e.pointerId);
+});
 
 tela3d.addEventListener(
   'wheel',
@@ -550,4 +747,5 @@ onAuthStateChanged(getAuth(getApp()), (u) => {
 
   ouvir('publico/mundo', (v) => (mundo = v));
   ouvir('aberturas', (v) => (abertas = v));
+  ouvir('mestre/armadilhas', (v) => (armadilhas = v));
 });
