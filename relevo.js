@@ -185,6 +185,7 @@ function regioes(letra, visivel) {
         fundo: (area.y2 - area.y1 + 1) / 2,
         x: (area.x1 + area.x2 + 1) / 4 - W / 2,
         z: (area.y1 + area.y2 + 1) / 4 - H / 2,
+        i: area.x1, j: area.y1, i2: area.x2, j2: area.y2,
       });
     }
   }
@@ -336,6 +337,7 @@ function construir(THREE, visivel) {
     fire: new THREE.MeshStandardMaterial({ color: '#ff9a20', emissive: '#ff4a00', emissiveIntensity: 2.8, roughness: .3 }),
   };
 
+  let paiPeca = tudo;
   const peca = (forma, mat, x3, y3, z3, options = {}) => {
     const malha = new THREE.Mesh(forma, mat);
     malha.position.set(x3, y3, z3);
@@ -343,14 +345,37 @@ function construir(THREE, visivel) {
     if (options.scale) malha.scale.set(...options.scale);
     malha.castShadow = options.castShadow !== false;
     malha.receiveShadow = true;
-    tudo.add(malha);
+    paiPeca.add(malha);
     return malha;
+  };
+  const comSelecao = (o, categoria, construirItem) => {
+    const anterior = paiPeca;
+    const bloco = new THREE.Group();
+    bloco.userData.selecao = {
+      key: `relevo-estrutura:${categoria}:${o.i}:${o.j}:${o.i2}:${o.j2}`,
+      tipo: 'estrutura', categoria, nome: categoria,
+      i: Math.floor(o.i / 2), j: Math.floor(o.j / 2),
+    };
+    paiPeca.add(bloco);
+    paiPeca = bloco;
+    try { construirItem(); } finally { paiPeca = anterior; }
   };
 
   // Geometrias compartilhadas em lotes para manter o desempenho em mapas grandes.
   const lotes = {};
-  const lote = (nome, x3, y3, z3, escala, cor = '#ffffff', rotacao = [0, 0, 0]) =>
-    (lotes[nome] ??= []).push({ x3, y3, z3, escala, cor, rotacao });
+  const nomesRelevo = {
+    tronco: 'Floresta', copa: 'Floresta', copaBaixa: 'Floresta', agua: 'Água',
+    pedra: 'Rochas', monte: 'Montanha', neve: 'Montanha', ruina: 'Ruínas',
+    caminho: 'Caminho de pedras', cercaPoste: 'Cerca', cercaX: 'Cerca', cercaZ: 'Cerca',
+    cristal: 'Cristais mágicos', arbusto: 'Arbustos', lava: 'Lava', degrau: 'Escadaria',
+    coluna: 'Colunas', colunaBase: 'Colunas', colunaTopo: 'Colunas',
+  };
+  const lote = (nome, x3, y3, z3, escala, cor = '#ffffff', rotacao = [0, 0, 0]) => {
+    const i = Math.max(0, Math.min(COL - 1, Math.round((x3 + W / 2) * 2 - 0.5)));
+    const j = Math.max(0, Math.min(LIN - 1, Math.round((z3 + H / 2) * 2 - 0.5)));
+    const selecao = { key: `relevo:${i}:${j}`, tipo: 'relevo', categoria: nomesRelevo[nome] || 'Relevo', nome: nomesRelevo[nome] || 'Relevo', i: Math.floor(i / 2), j: Math.floor(j / 2), relevoI: i, relevoJ: j };
+    (lotes[nome] ??= []).push({ x3, y3, z3, escala, cor, rotacao, selecao });
+  };
   const FORMAS = {
     tronco: () => new THREE.CylinderGeometry(.055, .105, .72, 7),
     copa: () => new THREE.ConeGeometry(.46, .82, 8),
@@ -464,6 +489,7 @@ function construir(THREE, visivel) {
   for (const [nome, lista] of Object.entries(lotes)) {
     const [forma, mat] = configLotes[nome];
     const malhas = new THREE.InstancedMesh(FORMAS[forma](), mat, lista.length);
+    malhas.userData.mapaInstancias = lista.map((o) => o.selecao);
     malhas.castShadow = true;
     malhas.receiveShadow = true;
     lista.forEach((o, k) => {
@@ -481,7 +507,7 @@ function construir(THREE, visivel) {
   }
 
   // Cabana: fundação, paredes texturizadas, telhado inclinado, porta e janelas.
-  for (const o of regioes('c', visivel)) {
+  for (const o of regioes('c', visivel)) comSelecao(o, 'Cabana', () => {
     const largura = Math.max(.8, o.largura * .88);
     const fundo = Math.max(.8, o.fundo * .88);
     peca(new THREE.BoxGeometry(largura * 1.05, .16, fundo * 1.05), material.column, o.x, .08, o.z);
@@ -499,10 +525,10 @@ function construir(THREE, visivel) {
     telha2.rotation.z = .48;
     peca(new THREE.BoxGeometry(.12, .62, .12), material.wood, o.x - largura * .38, .57, o.z - fundo * .38);
     peca(new THREE.BoxGeometry(.12, .62, .12), material.wood, o.x + largura * .38, .57, o.z - fundo * .38);
-  }
+  });
 
   // Ponte: tábuas individuais, vigas estruturais, postes e corrimãos dos dois lados.
-  for (const o of regioes('p', visivel)) {
+  for (const o of regioes('p', visivel)) comSelecao(o, 'Ponte', () => {
     const horizontal = o.largura >= o.fundo;
     const comprimento = Math.max(.6, horizontal ? o.largura : o.fundo);
     const largura = Math.max(.5, horizontal ? o.fundo : o.largura);
@@ -527,15 +553,15 @@ function construir(THREE, visivel) {
       }
       const guarda = new THREE.BoxGeometry(horizontal ? comprimento : .085, .075, horizontal ? .085 : comprimento);
       peca(guarda, material.wood, o.x, .76, o.z + (horizontal ? lado * largura * .43 : 0));
-      if (!horizontal) tudo.children[tudo.children.length - 1].position.x = o.x + lado * largura * .43;
+      if (!horizontal) paiPeca.children[paiPeca.children.length - 1].position.x = o.x + lado * largura * .43;
       const guardaBaixa = new THREE.BoxGeometry(horizontal ? comprimento : .07, .065, horizontal ? .07 : comprimento);
       peca(guardaBaixa, material.wood, o.x, .49, o.z + (horizontal ? lado * largura * .43 : 0));
-      if (!horizontal) tudo.children[tudo.children.length - 1].position.x = o.x + lado * largura * .43;
+      if (!horizontal) paiPeca.children[paiPeca.children.length - 1].position.x = o.x + lado * largura * .43;
     }
-  }
+  });
 
   // Torres: base de pedra, corpo alto, ameias, telhado e entrada escura.
-  for (const o of regioes('t', visivel)) {
+  for (const o of regioes('t', visivel)) comSelecao(o, 'Torre', () => {
     const raio = Math.max(.28, Math.min(o.largura, o.fundo) * .34);
     peca(new THREE.CylinderGeometry(raio * 1.18, raio * 1.28, .22, 10), material.column, o.x, .11, o.z);
     peca(new THREE.CylinderGeometry(raio, raio * 1.08, 2.0, 10), material.ruin, o.x, 1.2, o.z);
@@ -545,10 +571,10 @@ function construir(THREE, visivel) {
       peca(new THREE.BoxGeometry(.13, .24, .13), material.column, o.x + Math.cos(a) * raio * .92, 2.24, o.z + Math.sin(a) * raio * .92);
     }
     peca(new THREE.BoxGeometry(.18, .62, .045), material.dark, o.x, .43, o.z + raio * 1.01, { castShadow: false });
-  }
+  });
 
   // Fogueiras com lenha, pedras ao redor, chama emissiva e luz local.
-  for (const o of regioes('f', visivel)) {
+  for (const o of regioes('f', visivel)) comSelecao(o, 'Fogueira', () => {
     for (let n = 0; n < 8; n++) {
       const a = n * Math.PI / 4;
       peca(new THREE.DodecahedronGeometry(.1, 0), material.rock, o.x + Math.cos(a) * .33, .1, o.z + Math.sin(a) * .33, { scale: [1.2, .75, 1.2] });
@@ -561,8 +587,8 @@ function construir(THREE, visivel) {
     chama.rotation.z = .08;
     const brilho = new THREE.PointLight('#ff8a2a', 2.2, 4.5);
     brilho.position.set(o.x, .8, o.z);
-    tudo.add(brilho);
-  }
+    paiPeca.add(brilho);
+  });
 
   return tudo;
 }
