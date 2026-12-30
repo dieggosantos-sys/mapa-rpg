@@ -81,6 +81,7 @@ let gotas=[],quadro=0;
 function animar(){
   const r=$('wrap').getBoundingClientRect(),ativos=['neve','chuva','brasas'].filter(c=>clima[c]);
   for(const e of [ceu,nevoeiro,tocha])Object.assign(e.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+  ceu.hidden=!r.width||!['neve','chuva','brasas'].some(c=>clima[c]);
   nevoeiro.hidden=!clima.neblina||!r.width;tocha.hidden=!clima.tochas||!r.width;
   if(ceu.width!==(r.width|0)||ceu.height!==(r.height|0)){ceu.width=r.width;ceu.height=r.height}
   g?.clearRect(0,0,ceu.width,ceu.height);
@@ -102,12 +103,20 @@ function chiado(vol,corte,dur,quando=0){
   const s=au.createBufferSource(),f=au.createBiquadFilter(),v=au.createGain();s.buffer=b;f.frequency.value=corte;v.gain.value=vol;
   s.connect(f).connect(v).connect(au.destination);s.start(au.currentTime+quando);
 }
+const temporizadoresEfeitos=new Set();
+function agendarEfeito(fn,ms){
+  const id=setTimeout(()=>{temporizadoresEfeitos.delete(id);fn()},ms);
+  temporizadoresEfeitos.add(id);return id;
+}
+function repetirEfeito(fn,ms){
+  const id=setInterval(fn,ms);temporizadoresEfeitos.add(id);return id;
+}
 const SONS={
   sino:['🔔 Sino',()=>[0,1.2,2.4].forEach(q=>{bip(440,1.6,.25,'sine',q);bip(1108,1,.08,'sine',q)})],
   uivo:['🐺 Uivo',()=>[300,380,470,520,480,400,320].forEach((f,k)=>bip(f,.5,.12,'triangle',k*.22))],
   porta:['🚪 Rangido',()=>[90,110,95,130,105,70].forEach((f,k)=>bip(f,.25,.18,'sawtooth',k*.14))],
   susto:['😱 Susto',()=>{efeito('susto');chiado(.9,3000,.8);bip(60,1,.6,'sawtooth')}],
-  terremoto:['🌍 Terremoto',()=>{let n=0;const t=setInterval(()=>{efeito('tremor');chiado(.5,180,.6);if(++n>5)clearInterval(t)},500)}],
+  terremoto:['🌍 Terremoto',()=>{let n=0,t;t=repetirEfeito(()=>{efeito('tremor');chiado(.5,180,.6);if(++n>5){clearInterval(t);temporizadoresEfeitos.delete(t)}},500)}],
   vitoria:['🏆 Vitória',()=>{efeito('ouro');[523,523,523,659,784,659,784,1047].forEach((f,k)=>bip(f,.35,.18,'square',k*.17))}]
 };
 const evento=(tipo,extra)=>gravar('publico/evento',{t:Date.now(),tipo,...extra});
@@ -141,7 +150,10 @@ chefes.append(botao('👑 Anunciar chefe',()=>{
   const q=E.inimigos.find(o=>o.id===selI)||E.inimigos.find(o=>o.chefe);
   if(!q)return $('msg').textContent='Crie ou selecione um chefe primeiro.';
   evento('chefe',{nome:q.nome,img:q.boneco||null})}));
-sec.append(el('h2','Clima'),climas,el('h2','Momentos'),eventos,chefes,tempos,el('h2','Cenas'),cenas,el('h2','Pergaminho'),titulo,texto,botao('📜 Enviar para todos',()=>{
+sec.append(el('h2','Clima'),climas,
+  el('h2','Limpeza da tela'),
+  botao('🧹 Limpar todos os efeitos da tela',limparEfeitosParaTodos),
+  el('h2','Momentos'),eventos,chefes,tempos,el('h2','Cenas'),cenas,el('h2','Pergaminho'),titulo,texto,botao('📜 Enviar para todos',()=>{
   if(!texto.value.trim())return texto.focus();
   gravar('publico/pergaminho',{t:Date.now(),titulo:titulo.value.trim(),texto:texto.value.trim()});texto.value='';titulo.value=''}));
 
@@ -155,6 +167,38 @@ function pergaminho(d){
   bip(520,.6,.12,'triangle');bip(780,.8,.08,'triangle',.15);
 }
 
+// Remove os efeitos visuais e ambientes temporários desta sessão em todos os clientes.
+// Não altera personagens, mapa, paredes, portas, armadilhas ou fichas.
+function limparEfeitosLocais(){
+  ignorarEfeitoSanidade=true;
+  clima={};
+  if(quadro){cancelAnimationFrame(quadro);quadro=0}
+  if(g&&ceu.width&&ceu.height)g.clearRect(0,0,ceu.width,ceu.height);
+  ceu.hidden=true;nevoeiro.hidden=true;tocha.hidden=true;
+  flash.className='';flash.innerHTML='';flash.style.removeProperty('opacity');
+  tinta.style.background='transparent';
+  $('wrap')?.classList.remove('treme','louco');
+  document.querySelectorAll('.aviso,#pergaminho,#ampulheta').forEach(v=>v.remove());
+  clearInterval(escreve);escreve=0;
+  clearInterval(relogio);relogio=0;
+  clearInterval(sussurro);sussurro=0;
+  for(const id of temporizadoresEfeitos){clearTimeout(id);clearInterval(id)}
+  temporizadoresEfeitos.clear();
+  clearInterval(loop);loop=0;tocando='';cena='';
+}
+
+function limparEfeitosParaTodos(){
+  // Limpa primeiro neste navegador; o evento abaixo replica a limpeza aos demais.
+  limparEfeitosLocais();
+  gravar('publico/clima',{});
+  gravar('publico/cena',null);
+  gravar('publico/mundo/amb','claro');
+  gravar('publico/mundo/chuva',false);
+  gravar('publico/mundo/tema',false);
+  gravar('publico/limparEfeitos',{t:Date.now()});
+  $('msg').textContent='Efeitos visuais removidos para todos os jogadores.';
+}
+
 function efeito(tipo){
   flash.className='';flash.innerHTML='';void flash.offsetWidth;flash.className=tipo;
   if(['dano','falha','tremor','susto'].includes(tipo)){const w=$('wrap');w.classList.remove('treme');void w.offsetWidth;w.classList.add('treme')}
@@ -165,7 +209,7 @@ function efeito(tipo){
 }
 
 // dano, cura, queda, sanidade e passos
-let uid,antes={},sussurro;
+let uid,antes={},sussurro,ignorarEfeitoSanidade=false;
 const telaAntes=tela;
 tela=()=>{
   telaAntes();
@@ -183,9 +227,11 @@ tela=()=>{
   }
   antes=novo;
   if(passo){const agua=/água|agua/i.test(E.terrenos[E.mapa[passo.y]?.[passo.x]]?.[0]||'');[0,.22,.44].forEach(q=>chiado(.25,agua?2500:350,agua?.2:.08,q))}
-  $('wrap').classList.toggle('louco',louco);
-  if(louco&&!sussurro)sussurro=setInterval(()=>chiado(.15,900+Math.random()*900,.9),2600);
-  if(!louco&&sussurro){clearInterval(sussurro);sussurro=0}
+  if(!louco)ignorarEfeitoSanidade=false;
+  const mostrarLouco=louco&&!ignorarEfeitoSanidade;
+  $('wrap').classList.toggle('louco',mostrarLouco);
+  if(mostrarLouco&&!sussurro)sussurro=setInterval(()=>chiado(.15,900+Math.random()*900,.9),2600);
+  if(!mostrarLouco&&sussurro){clearInterval(sussurro);sussurro=0}
 };
 
 let parar=[];
@@ -196,11 +242,17 @@ onAuthStateChanged(getAuth(getApp()),u=>{
   parar.push(onValue(ref(db(),'publico/evento'),s=>{const d=s.val(),t=d?.t||0;if(ev!==undefined&&t!==ev&&d)acontecer(d);ev=t}));
   parar.push(onValue(ref(db(),'publico/cena'),s=>{cena=s.val()||'';tinta.style.background=CENAS[cena]?.[4]||'';fundoSonoro()}));
   parar.push(onValue(ref(db(),'publico/pergaminho'),s=>{const d=s.val(),t=d?.t||0;if(visto!==undefined&&t!==visto&&d)pergaminho(d);visto=t}));
+  let ultimaLimpeza;
+  parar.push(onValue(ref(db(),'publico/limparEfeitos'),s=>{
+    const t=s.val()?.t||0;
+    if(ultimaLimpeza!==undefined&&t&&t!==ultimaLimpeza)limparEfeitosLocais();
+    ultimaLimpeza=t;
+  }));
   parar.push(onValue(query(ref(db(),'rolagens'),orderByKey(),limitToLast(1)),s=>{
     const [k,v]=Object.entries(s.val()||{})[0]||['',null];
     if(ultima===undefined||!v||k===ultima){ultima=k;return}ultima=k;
     const d20=[...v.t.matchAll(/d20=(\d+)/g)].map(m=>+m[1]);
     const tipo=d20.includes(20)?'ouro':d20.includes(1)?'falha':null;
-    if(tipo)setTimeout(()=>efeito(tipo),1400); // depois que o dado para
+    if(tipo)agendarEfeito(()=>efeito(tipo),1400); // depois que o dado para
   }));
 });
