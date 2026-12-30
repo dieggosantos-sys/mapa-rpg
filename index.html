@@ -130,7 +130,26 @@ function tela(){
   if(p){$('fnome').value=p.nome;$('fcor').value=p.cor;$('fvida').value=p.vida;$('fnotas').value=p.notas||'';$('fsan').value=p.sanidade}
   turnos();painelMestre();c.style.touchAction=pincel(tool)?'none':'auto';desenhar();
 }
-function turnos(){const l=E.personagens;if(E.vez>=l.length)E.vez=0;
+function turnos(){
+  const iniciativa=window.mesaIniciativaAtual;
+  if(iniciativa?.ativo){
+    const atores=iniciativa.atores||[];
+    const atual=iniciativa.ator;
+    $('vez').textContent=!iniciativa.pronto
+      ?'Aguardando todos os jogadores rolarem a iniciativa.'
+      :'Rodada '+iniciativa.rodada+': vez de '+(atual?.nome||'—');
+    $('ordem').replaceChildren(...atores.map((p,k)=>{
+      const li=document.createElement('li');
+      li.className='linha'+(iniciativa.pronto&&k===iniciativa.indice?' atual':'');
+      const valor=p.n===null?'aguardando':p.n;
+      li.textContent=(k+1)+'º '+p.nome+' · '+valor;
+      return li;
+    }));
+    $('ordem').style.paddingLeft='0';
+    return;
+  }
+
+  const l=E.personagens;if(E.vez>=l.length)E.vez=0;
   $('vez').textContent=l.length?'Rodada '+E.rodada+': vez de '+l[E.vez].nome:'Nenhum personagem.';
   $('ordem').replaceChildren(...l.map((p,k)=>{const li=document.createElement('li');li.className='linha'+(k===E.vez?' atual':'');li.textContent=(k+1)+'º '+p.nome;
     if(mestre&&k)li.append(botao('↑',()=>{const dono=l[E.vez];[l[k-1],l[k]]=[l[k],l[k-1]];E.vez=l.indexOf(dono);salvar();tela()}));return li}));
@@ -243,8 +262,14 @@ let abaD='pFicha',abaE='pMapa';
 for(const[a,q]of[['abaFicha','pFicha'],['abaDados','pDados'],['abaOrdem','pOrdem']])$(a).onclick=()=>{abaD=q;tela()};
 for(const b of $('abasE').children)b.onclick=()=>{abaE=b.dataset.p;tool='mover';tela()};
 $('pMapa').append($('tools'),$('mestreBar'));
-$('prox').onclick=()=>{const n=E.personagens.length;if(!n)return;E.vez++;if(E.vez>=n){E.vez=0;E.rodada++;for(const q of E.inimigos)if(q.porTurno&&q.vida>0)ferir(q,q.porTurno)}salvar();tela()};
-$('zerar').onclick=()=>{E.vez=0;E.rodada=1;salvar();tela()};
+$('prox').onclick=()=>{
+  if(window.mesaIniciativaAtual?.ativo&&window.avancarIniciativa){window.avancarIniciativa();return}
+  const n=E.personagens.length;if(!n)return;E.vez++;if(E.vez>=n){E.vez=0;E.rodada++;for(const q of E.inimigos)if(q.porTurno&&q.vida>0)ferir(q,q.porTurno)}salvar();tela()
+};
+$('zerar').onclick=()=>{
+  if(window.mesaIniciativaAtual?.ativo&&window.reiniciarIniciativa){window.reiniciarIniciativa();return}
+  E.vez=0;E.rodada=1;salvar();tela()
+};
 const cobrir=v=>{E.nevoa=Array(H).fill(v.repeat(W));salvar();desenhar()};
 $('cobrir').onclick=()=>cobrir('1');$('revelartudo').onclick=()=>cobrir('0');
 c.width=W*S;c.height=H*S;tela();
