@@ -59,7 +59,11 @@ limpar.onclick=()=>{
   const db=getDatabase(getApp());
   set(ref(db,'publico/limpouDados'),push(ref(db,'rolagens')).key).catch(e=>$('msg').textContent='Não consegui limpar: '+e.code);
 };
-const pDados=$('pDados'),rolagem=[chips,...pDados.children];
+const pDados=$('pDados');
+// O histórico pertence somente à sub-aba "Histórico". Não o mova primeiro
+// para "Rolar" e depois novamente para "Histórico", pois isso deixa a
+// montagem dependente de mudanças na ordem dos filhos do painel.
+const rolagem=[chips,...[...pDados.children].filter(no=>no.id!=='historico')];
 paineis(pDados,[['rolar','🎲 Rolar',...rolagem],['his','📖 Histórico',limpar,$('historico')]]);
 
 // Sessão
