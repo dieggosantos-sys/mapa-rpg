@@ -43,7 +43,7 @@ const ficha=$('ficha');
 ['sta','vis','sta','sta','vis','vis','vis','not','not'].forEach((g,k)=>ficha.children[k].dataset.g=g);
 const sFicha=barra([['sta','❤️ Status'],['vis','🎭 Visual'],['not','📝 Notas']],k=>ficha.dataset.s=k);
 const completa=el('button','📜 Abrir ficha completa');completa.onclick=()=>$('abaBotao')?.click();
-const sPer=paineis($('pFicha'),[['eu','Personagem',$('lista'),sFicha,ficha],['grupo','Grupo',$('todas')],['hist','História',completa]]);
+const sPer=paineis($('pFicha'),[['eu','👤 Meu personagem',$('lista'),sFicha,ficha],['grupo','👥 Jogadores',$('todas')],['hist','📜 Ficha completa',completa]]);
 sFicha.escolher('sta');
 
 // Dados: tocar no dado soma um
@@ -90,6 +90,7 @@ tela=()=>{
     d.open=abertos.has(k);d.ontoggle=()=>d.open?abertos.add(k):abertos.delete(k);c.append(d);
   });
   limpar.hidden=!document.body.classList.contains('mestre');
+  // O jogador vê a própria ficha; a lista geral de jogadores fica restrita ao mestre.
   sPer.children[1].hidden=!mestre;
 };
 sMapa.escolher('pin');
