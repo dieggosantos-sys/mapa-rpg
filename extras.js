@@ -58,6 +58,19 @@ const precisa=n=>
 const escolhido=()=>
   E.inimigos.find(o=>o.id===selI)||atual();
 
+// Insere um nó antes de uma referência somente quando ela ainda é filha
+// direta do contêiner. Se a referência foi movida por outra aba/módulo,
+// anexa o nó ao contêiner em vez de lançar a exceção do insertBefore.
+function inserirAntesSeguro(pai,novo,referencia){
+  if(!pai||!novo)return false;
+  if(referencia&&referencia.parentNode===pai){
+    pai.insertBefore(novo,referencia);
+  }else{
+    pai.appendChild(novo);
+  }
+  return true;
+}
+
 
 // ============================================================
 //  03. ESTILIZAÇÃO E ORGANIZAÇÃO VISUAL
@@ -347,13 +360,19 @@ const painelDireito = $('dir')
   || document.querySelector('body > aside:not(#esq)')
   || $('esq')
   || document.body;
-painelDireito.prepend(caixa);
+// Coloca o painel no início do contêiner direito usando uma referência
+// validada. Caso a estrutura HTML seja diferente, usa append como alternativa.
+inserirAntesSeguro(painelDireito,caixa,painelDireito.firstChild);
 
 const faixa=el('div');
-
 faixa.id='ordemIni';
 
-$('wrap').parentElement.before(faixa);
+// A barra de iniciativa fica antes da moldura do mapa. Se o mapa tiver sido
+// reorganizado por outro módulo, a barra é anexada ao contêiner principal.
+const wrap=$('wrap');
+const molduraMapa=wrap?.parentNode;
+const areaMapa=molduraMapa?.parentNode||document.querySelector('main')||document.body;
+inserirAntesSeguro(areaMapa,faixa,molduraMapa);
 
 
 // ============================================================
@@ -717,16 +736,12 @@ function iniciativa(){
 const areaIniciativaJogador=el('div');
 areaIniciativaJogador.id='painelIniciativaJogador';
 areaIniciativaJogador.style.cssText='margin:10px 0;padding:12px;border:1px solid #c9a45c;border-radius:10px;background:linear-gradient(145deg,#243426,#142017);color:#f0e8d4';
-// abas.js move o histórico para o painel da sub-aba "Histórico".
-// Por isso, ele deixa de ser filho direto de #pDados e não pode ser usado
-// como referência em pDados.insertBefore(...). O elemento #total continua
-// dentro da sub-aba "Rolar"; posicionamos o painel de iniciativa logo após ele.
+// O painel do jogador fica no mesmo bloco da sub-aba "Rolar".
+// Usamos appendChild no contêiner atual em vez de uma referência irmã que
+// possa ter sido movida durante a montagem das sub-abas.
 const ancoraPainelIniciativa=$('total')||$('mesa')||$('pDados');
-if(ancoraPainelIniciativa===$('pDados')){
-  ancoraPainelIniciativa.append(areaIniciativaJogador);
-}else{
-  ancoraPainelIniciativa.after(areaIniciativaJogador);
-}
+const areaRolagem=ancoraPainelIniciativa?.parentNode||$('pDados');
+if(areaRolagem)areaRolagem.appendChild(areaIniciativaJogador);
 
 function atualizarPainelIniciativaJogador(){
   if(mestre){areaIniciativaJogador.hidden=true;return;}
@@ -1654,8 +1669,10 @@ firebase.onAuthStateChanged(
 // ============================================================
 //  17. INICIALIZAÇÃO FINAL
 // ============================================================
-
-tela();
+// Não chamamos tela() durante a avaliação do módulo. online.js faz uma
+// renderização única depois de carregar todos os módulos, evitando que esta
+// importação seja marcada como falha por uma exceção de renderização de outro
+// módulo chamado indiretamente pela cadeia de funções tela().
 
 // ============================================================
 //  FIM DO SISTEMA
