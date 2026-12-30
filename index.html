@@ -52,7 +52,7 @@ canvas{display:block;width:100%}
   <button id="reset">Restaurar config.js</button>
 </div>
 </main>
-<aside>
+<aside id="dir">
   <div class="bar"><button id="abaFicha" class="on">Ficha</button><button id="abaDados">Dados</button><button id="abaOrdem">Ordem</button></div>
   <section id="pFicha"><div id="todas"></div><div class="bar" id="lista"></div>
 <div class="bar" id="ficha" hidden>
@@ -121,6 +121,7 @@ function desenhar(){
   for(const q of E.inimigos){if(!mestre&&!q.visivel)continue;const a=q.x*S+6,b=q.y*S+6;x.globalAlpha=q.vida?(q.visivel?1:.65):.3;x.fillStyle='#a11d1d';x.fillRect(a,b,28,28);x.strokeStyle=q.id===selI?'#ffe36e':'#fff';x.lineWidth=3;x.strokeRect(a,b,28,28);x.lineWidth=1;rotulo(q.icone||(q.chefe?'★':q.nome.slice(0,2)),a+14,b+19);x.globalAlpha=1}
 }
 function tela(){
+  document.body.classList.toggle('mestre',mestre);
   $('titulo').textContent=CONFIG.titulo;$('modo').textContent=mestre?'Modo mestre (trocar)':'Modo jogador (trocar)';
   const t=$('tools');t.hidden=!mestre;$('mestreBar').hidden=!mestre;
   t.replaceChildren(...[['mover','Mover'],['cidade','Cidade'],['apagar','Apagar cidade'],['esconder','Esconder'],['revelar','Revelar'],...Object.entries(E.terrenos).map(([k,v])=>[k,v[0]])].map(([k,n])=>{
@@ -304,7 +305,7 @@ const cobrir=v=>{E.nevoa=Array(H).fill(v.repeat(W));salvar();desenhar()};
 $('cobrir').onclick=()=>cobrir('1');$('revelartudo').onclick=()=>cobrir('0');
 c.width=W*S;c.height=H*S;tela();
 if(CONFIG.imagem){fundo.onload=()=>{temFundo=true;desenhar()};fundo.onerror=()=>$('msg').textContent='Não achei a imagem '+CONFIG.imagem;fundo.src=CONFIG.imagem}
-</script></body></html>
+</script>
 <script>
 let podeEditar=()=>true,aoRolar=()=>{};
 const telaBase=tela,cliqueBase=c.onclick;
@@ -322,3 +323,4 @@ new MutationObserver(()=>{
 }).observe($('total'),{childList:true});
 </script>
 <script type="module" src="online.js"></script>
+</body></html>
