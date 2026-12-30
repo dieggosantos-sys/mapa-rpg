@@ -133,16 +133,17 @@ function tela(){
 function turnos(){
   const iniciativa=window.mesaIniciativaAtual;
   if(iniciativa?.ativo){
-    const atores=iniciativa.atores||[];
+    const atores=iniciativa.ordem||iniciativa.atores||[];
     const atual=iniciativa.ator;
     $('vez').textContent=!iniciativa.pronto
       ?'Aguardando jogadores e mestre concluírem as rolagens de iniciativa.'
       :'Rodada '+iniciativa.rodada+': vez de '+(atual?.nome||'—');
     $('ordem').replaceChildren(...atores.map((p,k)=>{
       const li=document.createElement('li');
-      li.className='linha'+(iniciativa.pronto&&k===iniciativa.indice?' atual':'');
+      const selecionado=iniciativa.pronto&&atual?.id===p.id&&atual?.tipo===p.tipo;
+      li.className='linha'+(selecionado?' atual':'');
       const valor=p.n===null?'aguardando':p.n;
-      li.textContent=(k+1)+'º '+p.nome+' · '+valor;
+      li.textContent=(k+1)+'º '+p.nome+' · '+valor+(p.vivo===false?' · derrotado':'');
       return li;
     }));
     $('ordem').style.paddingLeft='0';
