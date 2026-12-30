@@ -126,7 +126,22 @@ function tela(){
   const t=$('tools');t.hidden=!mestre;$('mestreBar').hidden=!mestre;
   t.replaceChildren(...[['mover','Mover'],['cidade','Cidade'],['apagar','Apagar cidade'],['esconder','Esconder'],['revelar','Revelar'],...Object.entries(E.terrenos).map(([k,v])=>[k,v[0]])].map(([k,n])=>{
     const b=botao(n,()=>{tool=k;tela()},tool===k);if(E.terrenos[k])b.style.borderBottom='5px solid '+E.terrenos[k][1];return b}),botao('+ Terreno',novoTerreno));
-  $('lista').replaceChildren(...E.personagens.map(p=>{const b=botao(p.nome+' (vida '+p.vida+', san '+p.sanidade+')',()=>{sel=p.id;tool='mover';tela()},p.id===sel);b.style.borderLeft='10px solid '+p.cor;return b}),botao('+ Personagem',novoPersonagem));
+  // Jogadores só recebem a lista dos personagens que pertencem à própria conta.
+  // O mestre continua vendo e selecionando todos os personagens da campanha.
+  if(!mestre&&sel&&!podeEditar(atual()))sel=null;
+  const personagensDaLista=mestre?E.personagens:E.personagens.filter(podeEditar);
+  const itensDaLista=personagensDaLista.map(p=>{
+    const b=botao(p.nome+' (vida '+p.vida+', san '+p.sanidade+')',()=>{sel=p.id;tool='mover';tela()},p.id===sel);
+    b.style.borderLeft='10px solid '+p.cor;
+    return b;
+  });
+  if(!mestre&&!personagensDaLista.length){
+    const aviso=document.createElement('small');
+    aviso.textContent='Você ainda não criou um personagem. Use o botão abaixo.';
+    itensDaLista.push(aviso);
+  }
+  itensDaLista.push(botao('+ Personagem',novoPersonagem));
+  $('lista').replaceChildren(...itensDaLista);
   const p=atual();$('ficha').hidden=!p;
   if(p){$('fnome').value=p.nome;$('fcor').value=p.cor;$('fvida').value=p.vida;$('fnotas').value=p.notas||'';$('fsan').value=p.sanidade}
   turnos();painelMestre();c.style.touchAction=pincel(tool)?'none':'auto';desenhar();
@@ -187,6 +202,7 @@ function painelMestre(){
   const d=!mestre&&abaD==='pOrdem'?'pFicha':abaD;
   for(const[a,q]of[['abaFicha','pFicha'],['abaDados','pDados'],['abaOrdem','pOrdem']]){$(a).className=d===q?'on':'';$(q).hidden=d!==q}
   if(!mestre)$('pOrdem').hidden=false;
+  $('prox').hidden=!mestre;$('zerar').hidden=!mestre;
   for(const b of $('abasE').children){b.className=b.dataset.p===abaE?'on':'';$(b.dataset.p).hidden=b.dataset.p!==abaE}
   $('historico').replaceChildren(...E.rolagens.map(linha));
   $('eventos').replaceChildren(...E.eventos.map(linha));$('diario').value=E.diario;
@@ -234,7 +250,14 @@ function duplicarInimigo(q){
 function novoInimigo(chefe){const v=chefe?100:20;E.inimigos.push({id:novoId(),nome:chefe?'Chefe':'Inimigo',chefe,vida:v,max:v,porTurno:0,dado:'1d20',visivel:false,x:W>>1,y:(H>>1)-2});salvar();tela()}
 $('addIni').onclick=()=>novoInimigo(false);$('addChefe').onclick=()=>novoInimigo(true);
 $('diario').onchange=e=>{E.diario=e.target.value;salvar()};
-function novoPersonagem(){const p={id:novoId(),nome:'Novo',cor:'#5b3a8e',vida:20,sanidade:20,notas:'',x:W>>1,y:H>>1};E.personagens.push(p);sel=p.id;tool='mover';salvar();tela()}
+function novoPersonagem(){
+  const dono=window.MAPA_RPG_SESSAO?.uid;
+  if(!mestre&&!dono){$('msg').textContent='Aguarde sua conta terminar de carregar para criar um personagem.';return;}
+  const p={id:novoId(),nome:'Novo',cor:'#5b3a8e',vida:20,sanidade:20,notas:'',x:W>>1,y:H>>1};
+  // Vincula o boneco imediatamente ao jogador que o criou.
+  if(dono)p.dono=dono;
+  E.personagens.push(p);sel=p.id;tool='mover';salvar();tela();
+}
 function novoTerreno(){const n=prompt('Nome do terreno (ex.: Neve)');if(!n)return;
   const k=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(l=>!E.terrenos[l]);if(!k)return;
   const cor=prompt('Cor em hexadecimal','#e8eef2')||'#e8eef2';E.terrenos[k]=[n,cor];tool=k;salvar();tela()}
@@ -257,17 +280,17 @@ c.onclick=e=>{
   salvar();tela();
 };
 for(const[campo,prop]of[['fnome','nome'],['fcor','cor'],['fvida','vida'],['fsan','sanidade'],['fnotas','notas']])
-  $(campo).onchange=ev=>{const p=atual();if(!p)return;p[prop]=prop==='vida'||prop==='sanidade'?Number(ev.target.value):ev.target.value;salvar();tela()};
-$('del').onclick=()=>{if(!confirm('Remover este personagem?'))return;E.personagens=E.personagens.filter(p=>p.id!==sel);sel=null;salvar();tela()};
+  $(campo).onchange=ev=>{const p=atual();if(!p||!podeEditar(p)){ $('msg').textContent='Você só pode editar seus próprios personagens.';return;}p[prop]=prop==='vida'||prop==='sanidade'?Number(ev.target.value):ev.target.value;salvar();tela()};
+$('del').onclick=()=>{const p=atual();if(!p||!podeEditar(p))return $('msg').textContent='Você só pode remover seus próprios personagens.';if(!confirm('Remover este personagem?'))return;E.personagens=E.personagens.filter(o=>o.id!==sel);sel=null;salvar();tela()};
 $('modo').onclick=()=>{mestre=!mestre;tool='mover';tela()};
 $('zoom').onclick=()=>{const g=c.style.width!=='250%';c.style.width=g?'250%':'100%';$('zoom').textContent=g?'Reduzir':'Ampliar'};
 $('exportar').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(E)],{type:'application/json'}));a.download='campanha.json';a.click()};
 $('importar').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.mapa||!d.personagens||!d.cidades||!d.terrenos)throw 0;E=ajustar(d);sel=null;salvar();tela()}catch(err){$('msg').textContent='Esse arquivo não é uma campanha válida.'}e.target.value=''};
 $('reset').onclick=()=>{if(!confirm('Apagar as mudanças e voltar ao config.js?'))return;E=ajustar(inicial());sel=null;salvar();tela()};
-$('fimg').onchange=async e=>{const p=atual(),arq=e.target.files[0];e.target.value='';if(!p||!arq)return;
+$('fimg').onchange=async e=>{const p=atual(),arq=e.target.files[0];e.target.value='';if(!p||!arq)return;if(!podeEditar(p))return $('msg').textContent='Você só pode alterar a imagem do seu personagem.';
   try{const b=await createImageBitmap(arq),m=Math.min(b.width,b.height),t=document.createElement('canvas');t.width=t.height=96;
   t.getContext('2d').drawImage(b,(b.width-m)/2,(b.height-m)/2,m,m,0,0,96,96);p.img=t.toDataURL('image/jpeg',.85);salvar();tela()}catch(err){$('msg').textContent='Não consegui abrir essa imagem.'}};
-$('fboneco').onchange=async e=>{const p=atual(),arq=e.target.files[0];e.target.value='';if(!p||!arq)return;
+$('fboneco').onchange=async e=>{const p=atual(),arq=e.target.files[0];e.target.value='';if(!p||!arq)return;if(!podeEditar(p))return $('msg').textContent='Você só pode alterar o boneco do seu personagem.';
   try{const b=await createImageBitmap(arq),k=Math.min(1,200/Math.max(b.width,b.height)),t=document.createElement('canvas'),w=t.width=Math.max(1,Math.round(b.width*k)),h=t.height=Math.max(1,Math.round(b.height*k)),g=t.getContext('2d');
     g.drawImage(b,0,0,w,h);semFundo(g,w,h);p.boneco=t.toDataURL('image/png');salvar();tela()}catch(err){$('msg').textContent='Não consegui abrir essa imagem.'}};
 // apaga o branco ligado às bordas (o branco de dentro do boneco fica)
@@ -276,7 +299,7 @@ function semFundo(g,w,h){const im=g.getImageData(0,0,w,h),d=im.data,fila=[];
   while(fila.length){const n=fila.pop(),o=n*4;if(!d[o+3]||d[o]<235||d[o+1]<235||d[o+2]<235)continue;d[o+3]=0;
     const i=n%w;if(i)fila.push(n-1);if(i<w-1)fila.push(n+1);if(n>=w)fila.push(n-w);if(n<w*(h-1))fila.push(n+w)}
   g.putImageData(im,0,0)}
-$('semimg').onclick=()=>{const p=atual();if(p){delete p.img;delete p.boneco;salvar();tela()}};
+$('semimg').onclick=()=>{const p=atual();if(p&&!podeEditar(p))return $('msg').textContent='Você só pode alterar o seu personagem.';if(p){delete p.img;delete p.boneco;salvar();tela()}};
 const TIPOS=[4,6,8,10,12,20,100],qtd={},sorte=f=>1+Math.floor(Math.random()*f);
 $('escolha').append(...TIPOS.map(f=>{const l=document.createElement('label');l.className='linha';l.textContent='d'+f;
   const n=document.createElement('input');n.type='number';n.min=0;n.max=10;n.value=f===20?1:0;n.style.width='70px';qtd[f]=n;l.append(n);return l}));
@@ -311,10 +334,23 @@ let podeEditar=()=>true,aoRolar=()=>{};
 const telaBase=tela,cliqueBase=c.onclick;
 tela=()=>{telaBase();const p=atual();if(p&&!podeEditar(p))$('ficha').hidden=true};
 c.onclick=e=>{
-  const p=atual();
-  if(p&&!podeEditar(p)&&tool==='mover'){
+  if(!mestre){
     const[i,j]=casa(e);
-    if(!E.personagens.some(o=>o.x===i&&o.y===j))return;
+    const alvo=E.personagens.find(o=>o.x===i&&o.y===j);
+    // Os personagens alheios permanecem visíveis, mas não podem ser selecionados.
+    if(alvo&&!podeEditar(alvo)){
+      $('msg').textContent='Esse personagem pertence a outro jogador. Você só pode selecionar e mover os seus.';
+      return;
+    }
+    const p=atual();
+    if(p&&!podeEditar(p)){
+      sel=null;
+      $('msg').textContent='Seleção bloqueada: escolha um dos seus personagens.';
+      tela();
+      return;
+    }
+    // Sem personagem próprio selecionado, o clique só pode selecionar um boneco seu.
+    if(tool==='mover'&&!p&&!alvo)return;
   }
   cliqueBase(e);
 };
@@ -322,5 +358,5 @@ new MutationObserver(()=>{
   if($('total').textContent.startsWith('Total:'))aoRolar(E.rolagens[0]);
 }).observe($('total'),{childList:true});
 </script>
-<script type="module" src="online.js?v=2026-12-30-fix-extras-03"></script>
+<script type="module" src="online.js?v=2026-12-30-organizacao-propriedade-05"></script>
 </body></html>
