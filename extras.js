@@ -717,7 +717,16 @@ function iniciativa(){
 const areaIniciativaJogador=el('div');
 areaIniciativaJogador.id='painelIniciativaJogador';
 areaIniciativaJogador.style.cssText='margin:10px 0;padding:12px;border:1px solid #c9a45c;border-radius:10px;background:linear-gradient(145deg,#243426,#142017);color:#f0e8d4';
-$('pDados').insertBefore(areaIniciativaJogador,$('historico'));
+// abas.js move o histórico para o painel da sub-aba "Histórico".
+// Por isso, ele deixa de ser filho direto de #pDados e não pode ser usado
+// como referência em pDados.insertBefore(...). O elemento #total continua
+// dentro da sub-aba "Rolar"; posicionamos o painel de iniciativa logo após ele.
+const ancoraPainelIniciativa=$('total')||$('mesa')||$('pDados');
+if(ancoraPainelIniciativa===$('pDados')){
+  ancoraPainelIniciativa.append(areaIniciativaJogador);
+}else{
+  ancoraPainelIniciativa.after(areaIniciativaJogador);
+}
 
 function atualizarPainelIniciativaJogador(){
   if(mestre){areaIniciativaJogador.hidden=true;return;}
