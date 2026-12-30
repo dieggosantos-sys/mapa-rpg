@@ -464,7 +464,7 @@ function rolarIniciativaJogador(id){
     return $('msg').textContent='Este personagem não participa da iniciativa atual.';
 
   if(Number.isInteger(p.rolagemIniciativa))
-    return $('msg').textContent='Sua iniciativa já foi rolada. O mestre pode reiniciar o combate para sortear novamente.';
+    return $('msg').textContent='Sua iniciativa já foi rolada. O mestre pode encerrar e iniciar outro combate para sortear novamente.';
 
   const n=1+Math.floor(Math.random()*20);
   p.rolagemIniciativa=n;
@@ -473,6 +473,48 @@ function rolarIniciativaJogador(id){
   tela();
 }
 
+// O mestre rola cada inimigo separadamente; o resultado fica no estado
+// compartilhado da iniciativa e entra na mesma classificação dos jogadores.
+function rolarIniciativaInimigo(id){
+
+  if(!mestre||!ini)
+    return $('msg').textContent='Inicie o combate antes de rolar os inimigos.';
+
+  const item=ini.lista?.find(o=>o.id===id&&o.tipo==='inimigo');
+  const inimigo=E.inimigos.find(o=>o.id===id);
+
+  if(!item||!inimigo)
+    return $('msg').textContent='Este inimigo não participa da iniciativa atual.';
+
+  if(Number.isInteger(item.n))
+    return $('msg').textContent='A iniciativa de '+inimigo.nome+' já foi rolada.';
+
+  const n=1+Math.floor(Math.random()*20);
+  ini={...ini,lista:ini.lista.map(o=>
+    o.id===id&&o.tipo==='inimigo'?{...o,n}:o
+  )};
+
+  atualizarIniciativaGlobal();
+  gravar('publico/iniciativa',ini);
+  $('msg').textContent=inimigo.nome+' tirou '+n+' na iniciativa.';
+  tela();
+}
+
+// Quando um inimigo/NPC é duplicado durante um combate, ele entra na
+// iniciativa como participante pendente para o mestre também rolar seu d20.
+window.adicionarInimigoNaIniciativa=(inimigo)=>{
+  if(!mestre||!ini||!inimigo||!inimigo.visivel||!(inimigo.vida>0))return;
+  if(ini.lista?.some(o=>o.id===inimigo.id&&o.tipo==='inimigo'))return;
+  ini={...ini,lista:[...(ini.lista||[]),{
+    id:inimigo.id,
+    tipo:'inimigo',
+    nome:inimigo.nome,
+    n:null
+  }]};
+  atualizarIniciativaGlobal();
+  gravar('publico/iniciativa',ini);
+};
+
 function avancarIniciativa(){
 
   if(!mestre||!ini)return;
@@ -480,7 +522,7 @@ function avancarIniciativa(){
   const ordem=listaIniciativaOrdenada();
 
   if(!iniciativaCompleta())
-    return $('msg').textContent='Aguarde todos os jogadores rolarem a iniciativa.';
+    return $('msg').textContent='Aguarde todos os jogadores e o mestre rolarem a iniciativa dos inimigos.';
 
   if(!ordem.length)return;
 
@@ -541,7 +583,7 @@ function iniciativa(){
       id:q.id,
       tipo:'inimigo',
       nome:q.nome,
-      n:1+Math.floor(Math.random()*20)
+      n:null
     }))
   ];
 
@@ -559,7 +601,7 @@ function iniciativa(){
   gravar('publico/iniciativa',ini);
   gravar('publico/jogo/ativo',true);
   window.reiniciarEstadoTurno?.();
-  $('msg').textContent='Combate iniciado! Cada jogador deve clicar em Iniciativa na ficha do próprio personagem.';
+  $('msg').textContent='Combate iniciado! Os jogadores rolam nas próprias fichas e o mestre rola cada inimigo no painel Combate.';
   tela();
 }
 
@@ -781,6 +823,25 @@ function painel(){
   const proximo=botao('⏭️ Próximo',avancarIniciativa);
   proximo.disabled=!ini||!iniciativaCompleta();
 
+  const rolagensInimigos=el('div');
+  if(ini){
+    const participantes=ini.lista?.filter(o=>o.tipo==='inimigo')||[];
+    if(participantes.length){
+      rolagensInimigos.append(el('h3','Iniciativa dos inimigos'));
+      participantes.forEach(item=>{
+        const inimigo=E.inimigos.find(q=>q.id===item.id);
+        const nome=inimigo?.nome||item.nome||'Inimigo';
+        const rolado=Number.isInteger(item.n);
+        const b=botao(
+          rolado?'🎲 '+nome+': '+item.n:'🎲 Rolar '+nome,
+          ()=>rolarIniciativaInimigo(item.id)
+        );
+        b.disabled=rolado;
+        rolagensInimigos.append(b);
+      });
+    }
+  }
+
   caixa.replaceChildren(
 
     el('h2','Combate'),
@@ -788,6 +849,8 @@ function painel(){
     estados,
 
     botao('⚔️ Iniciar iniciativa',iniciativa),
+
+    rolagensInimigos,
 
     proximo,
 
