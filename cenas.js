@@ -1,6 +1,9 @@
 // ───── Cenários do mestre (abas e setas) e mapa maior ─────
 import { getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  getAuth,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getDatabase,
   ref,
@@ -100,6 +103,7 @@ async function foto() {
     mundo: pub.mundo ?? null,
     cena: pub.cena ?? null,
     clima: pub.clima ?? null,
+    relevo: pub.relevo ?? null,
     aberturas,
     armadilhas: mestreDados.armadilhas ?? null,
     inimigos: mestreDados.inimigos ?? null,
@@ -117,21 +121,6 @@ async function garantir() {
   await update(banco('mestre'), { ['cenas/' + id]: cenas[id], cenaAtual: id });
 }
 
-// o que os jogadores enxergam dos inimigos, com a imagem
-const paraJogadores = (lista) =>
-  lista
-    .filter((q) => q.visivel)
-    .map(({ id, nome, icone, chefe, x, y, boneco, estados }) => ({
-      id,
-      nome,
-      icone: icone ?? null,
-      chefe: chefe ?? null,
-      x,
-      y,
-      boneco: boneco ?? null,
-      estados: estados ?? null,
-    }));
-
 async function ir(id) {
   if (ocupado || !mestre || id === atualId || !cenas[id]) return;
   if (!confirm('Levar a mesa para "' + cenas[id].nome + '"?')) return;
@@ -143,10 +132,10 @@ async function ir(id) {
       'mestre/cenaAtual': id,
       ['mestre/cenas/' + atualId + '/dados']: await foto(),
       aberturas: d.aberturas ?? null,
-      visiveis: paraJogadores(Object.values(d.inimigos || {})),
+      visiveis: window.paraJogadores(Object.values(d.inimigos || {})),
     };
 
-    for (const k of ['mapa', 'nevoa', 'cidades', 'fundo', 'mundo', 'cena', 'clima']) {
+    for (const k of ['mapa', 'nevoa', 'cidades', 'fundo', 'mundo', 'cena', 'clima', 'relevo']) {
       mudancas['publico/' + k] = d[k] ?? null;
     }
     for (const k of ['armadilhas', 'inimigos']) {
