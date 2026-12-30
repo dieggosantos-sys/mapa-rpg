@@ -338,7 +338,13 @@ const caixa=el('div');
 
 caixa.id='heroiXp';
 
-$('dir').prepend(caixa);
+// O painel lateral direito não possui id fixo em todas as versões do HTML.
+// Procura o contêiner correto e usa alternativas seguras para não interromper o módulo.
+const painelDireito = $('dir')
+  || document.querySelector('body > aside:not(#esq)')
+  || $('esq')
+  || document.body;
+painelDireito.prepend(caixa);
 
 const faixa=el('div');
 
