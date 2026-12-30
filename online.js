@@ -255,6 +255,7 @@ onAuthStateChanged(auth,async u=>{
       if(!pronto){
         pronto=true;
         mestre=chefe;
+        document.body.classList.toggle('mestre',mestre);
         tool='mover';
         tela0.remove();
         window.mesaPronta=true;
