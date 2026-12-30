@@ -195,6 +195,10 @@ window.relevo3d = (THREE, grupo, escondido) => {
 
   if (chave !== chavePronta) {
     chavePronta = chave;
+    pronto?.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
     pronto = construir(THREE, visivel);
   }
   grupo.add(pronto);
@@ -202,6 +206,7 @@ window.relevo3d = (THREE, grupo, escondido) => {
 
 function construir(THREE, visivel) {
   const tudo = new THREE.Group();
+  tudo.userData.relevo = true;
   const sol = new THREE.DirectionalLight('#fff1d0', 1.8);
   sol.position.set(-6, 12, -4);
   tudo.add(new THREE.HemisphereLight('#dfe8ff', '#3a2c1c', 1.6), sol);
