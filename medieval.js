@@ -477,6 +477,16 @@ onAuthStateChanged(getAuth(getApp()),u=>{
     if(antes===undefined||antes===t||!valor)return;
 
     setTimeout(()=>{
+      if(valor.iniciativa){
+        if(!valor.pronto||!valor.atorNome)return;
+        const p=E.personagens.find(o=>o.id===valor.atorId);
+        const texto=valor.atorTipo==='inimigo'
+          ?'vez dos inimigos'
+          :p?.dono===u.uid?'é a sua vez!':'é a vez';
+        naMesa([[20]],valor.atorNome,texto);
+        return;
+      }
+
       const p=E.personagens[valor.vez||0];
       if(p){
         naMesa(
