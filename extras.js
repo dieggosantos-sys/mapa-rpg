@@ -376,190 +376,303 @@ function darXp(alvos,n){
 
 
 // ============================================================
-//  08. SISTEMA DE INICIATIVA E COMBATE
+//  08. SISTEMA DE INICIATIVA E COMBATE — V2
 // ============================================================
 
+const novoIdIniciativa=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9);
+
+function rolagemDoPersonagem(p){
+  if(!p||!Number.isInteger(p.rolagemIniciativa))return null;
+  if(ini?.id&&p.rolagemIniciativaSessao!==ini.id)return null;
+  return p.rolagemIniciativa;
+}
+
+function participanteVivo(item){
+  if(item.tipo==='personagem'){
+    const p=E.personagens.find(o=>o.id===item.id);
+    return !!p&&(!Number.isFinite(Number(p.vida))||Number(p.vida)>0);
+  }
+  if(item.tipo==='inimigo'){
+    const q=E.inimigos.find(o=>o.id===item.id);
+    return !!q&&Number(q.vida)>0;
+  }
+  return false;
+}
+
 function listaIniciativaOrdenada(){
-
   if(!Array.isArray(ini?.lista))return [];
-
-  return ini.lista
-    .map((item,ordem)=>{
-
-      if(item.tipo==='personagem'){
-        const p=E.personagens.find(o=>o.id===item.id);
-        const n=Number.isInteger(p?.rolagemIniciativa)
-          ?p.rolagemIniciativa
-          :null;
-
-        return {
-          id:item.id,
-          tipo:'personagem',
-          nome:p?.nome||item.nome||'Personagem',
-          n,
-          ordem
-        };
-      }
-
-      if(item.tipo==='inimigo'){
-        const q=E.inimigos.find(o=>o.id===item.id);
-        return {
-          id:item.id,
-          tipo:'inimigo',
-          nome:q?.nome||item.nome||'Inimigo',
-          n:Number.isInteger(item.n)?item.n:null,
-          ordem
-        };
-      }
-
-      // Compatibilidade visual com iniciativas antigas.
+  return ini.lista.map((item,ordem)=>{
+    if(item.tipo==='personagem'){
+      const p=E.personagens.find(o=>o.id===item.id);
       return {
-        id:item.id||'legado-'+ordem,
-        tipo:item.tipo||'inimigo',
-        nome:item.nome||'Participante',
-        n:Number.isInteger(item.n)?item.n:null,
-        ordem
+        id:item.id,tipo:'personagem',nome:p?.nome||item.nome||'Personagem',
+        n:rolagemDoPersonagem(p),ordem:Number.isInteger(item.ordem)?item.ordem:ordem,
+        vivo:participanteVivo(item)
       };
+    }
+    if(item.tipo==='inimigo'){
+      const q=E.inimigos.find(o=>o.id===item.id);
+      return {
+        id:item.id,tipo:'inimigo',nome:q?.nome||item.nome||'Inimigo',
+        n:Number.isInteger(item.n)?item.n:null,
+        ordem:Number.isInteger(item.ordem)?item.ordem:ordem,
+        vivo:participanteVivo(item)
+      };
+    }
+    return {
+      id:item.id||'legado-'+ordem,tipo:item.tipo||'inimigo',
+      nome:item.nome||'Participante',n:Number.isInteger(item.n)?item.n:null,
+      ordem,vivo:true
+    };
+  }).sort((a,b)=>{
+    if(a.n===null&&b.n!==null)return 1;
+    if(b.n===null&&a.n!==null)return -1;
+    // Em caso de empate, mantém a ordem definida pelo mestre ao iniciar o combate.
+    return (b.n??0)-(a.n??0)||a.ordem-b.ordem;
+  });
+}
 
-    })
-    .sort((a,b)=>{
-      if(a.n===null&&b.n!==null)return 1;
-      if(b.n===null&&a.n!==null)return -1;
-      return (b.n??0)-(a.n??0)||a.ordem-b.ordem;
-    });
+function todosRolados(){
+  const lista=listaIniciativaOrdenada();
+  return lista.length>0&&lista.every(o=>o.n!==null||!o.vivo);
+}
 
+function atoresAtivos(){
+  return listaIniciativaOrdenada().filter(o=>o.n!==null&&o.vivo);
 }
 
 function iniciativaCompleta(){
-  const lista=listaIniciativaOrdenada();
-  return lista.length>0&&lista.every(o=>o.n!==null);
+  if(!ini)return false;
+  return !!ini.emCombate||todosRolados();
 }
 
 function atualizarIniciativaGlobal(){
-  const atores=listaIniciativaOrdenada();
-  const pronto=iniciativaCompleta();
-  const indice=Math.max(0,Math.min(atores.length-1,Number(ini?.vez)||0));
+  if(!ini){window.mesaIniciativaAtual=null;return}
 
-  window.mesaIniciativaAtual=ini?{
-    ativo:true,
-    pronto,
-    atores,
-    indice,
-    rodada:Number(ini.rodada)||1,
-    ator:pronto?atores[indice]||null:null
-  }:null;
+  let ordenados=listaIniciativaOrdenada();
+  const concluida=todosRolados();
+
+  // A primeira rodada só começa quando todos os participantes iniciais rolam.
+  // Depois disso, novos inimigos entram como pendentes sem congelar a batalha.
+  if(mestre&&!ini.emCombate&&concluida){
+    const primeiro=ordenados.find(o=>o.vivo&&o.n!==null);
+    ini={
+      ...ini,emCombate:true,vez:0,
+      atualId:primeiro?.id||null,
+      atualTipo:primeiro?.tipo||null
+    };
+    gravar('publico/iniciativa',ini);
+  }
+
+  ordenados=listaIniciativaOrdenada();
+  const pronto=!!ini.emCombate||concluida;
+  const atores=pronto?ordenados.filter(o=>o.n!==null&&o.vivo):ordenados;
+  let indice=-1,ator=null;
+
+  if(pronto&&atores.length){
+    if(ini.atualId){
+      indice=atores.findIndex(o=>o.id===ini.atualId&&o.tipo===ini.atualTipo);
+    }
+    if(indice<0){
+      indice=Math.max(0,Math.min(atores.length-1,Number(ini.vez)||0));
+      ator=atores[indice]||null;
+    }else ator=atores[indice]||null;
+  }
+
+  window.mesaIniciativaAtual={
+    ativo:true,pronto,rolagensConcluidas:concluida,
+    aguardando:ordenados.filter(o=>o.n===null&&o.vivo),
+    ordem:ordenados,atores,indice,rodada:Number(ini.rodada)||1,ator,
+    sessao:ini.id||null
+  };
 }
 
 function rolarIniciativaJogador(id){
-
-  if(mestre||!ini)
-    return $('msg').textContent='Aguarde o mestre iniciar a iniciativa.';
-
+  if(mestre||!ini)return $('msg').textContent='Aguarde o mestre iniciar a iniciativa.';
   const p=E.personagens.find(o=>o.id===id);
-
-  if(!p||p.dono!==uid)
-    return $('msg').textContent='Você só pode rolar a iniciativa do seu personagem.';
-
+  if(!p||p.dono!==uid)return $('msg').textContent='Você só pode rolar a iniciativa do seu personagem.';
+  if(!participanteVivo({id,tipo:'personagem'}))return $('msg').textContent='Personagem derrotado não precisa rolar iniciativa.';
   if(!ini.lista?.some(o=>o.id===id&&o.tipo==='personagem'))
-    return $('msg').textContent='Este personagem não participa da iniciativa atual.';
-
-  if(Number.isInteger(p.rolagemIniciativa))
-    return $('msg').textContent='Sua iniciativa já foi rolada. O mestre pode encerrar e iniciar outro combate para sortear novamente.';
+    return $('msg').textContent='Este personagem não participa deste combate.';
+  if(rolagemDoPersonagem(p)!==null)
+    return $('msg').textContent='A iniciativa deste personagem já foi rolada.';
 
   const n=1+Math.floor(Math.random()*20);
   p.rolagemIniciativa=n;
+  p.rolagemIniciativaSessao=ini.id||null;
   salvar();
   $('msg').textContent=p.nome+' tirou '+n+' na iniciativa.';
   tela();
 }
 
-// O mestre rola cada inimigo separadamente; o resultado fica no estado
-// compartilhado da iniciativa e entra na mesma classificação dos jogadores.
 function rolarIniciativaInimigo(id){
-
-  if(!mestre||!ini)
-    return $('msg').textContent='Inicie o combate antes de rolar os inimigos.';
-
+  if(!mestre||!ini)return $('msg').textContent='Inicie o combate antes de rolar os inimigos.';
   const item=ini.lista?.find(o=>o.id===id&&o.tipo==='inimigo');
   const inimigo=E.inimigos.find(o=>o.id===id);
-
-  if(!item||!inimigo)
-    return $('msg').textContent='Este inimigo não participa da iniciativa atual.';
-
-  if(Number.isInteger(item.n))
-    return $('msg').textContent='A iniciativa de '+inimigo.nome+' já foi rolada.';
+  if(!item||!inimigo)return $('msg').textContent='Este inimigo não participa da iniciativa atual.';
+  if(!(inimigo.vida>0))return $('msg').textContent='Inimigo derrotado não precisa rolar iniciativa.';
+  if(Number.isInteger(item.n))return $('msg').textContent='A iniciativa de '+inimigo.nome+' já foi rolada.';
 
   const n=1+Math.floor(Math.random()*20);
-  ini={...ini,lista:ini.lista.map(o=>
-    o.id===id&&o.tipo==='inimigo'?{...o,n}:o
-  )};
-
+  ini={...ini,lista:ini.lista.map(o=>o.id===id&&o.tipo==='inimigo'?{...o,n}:o)};
   atualizarIniciativaGlobal();
   gravar('publico/iniciativa',ini);
   $('msg').textContent=inimigo.nome+' tirou '+n+' na iniciativa.';
   tela();
 }
 
-// Quando um inimigo/NPC é duplicado durante um combate, ele entra na
-// iniciativa como participante pendente para o mestre também rolar seu d20.
 window.adicionarInimigoNaIniciativa=(inimigo)=>{
   if(!mestre||!ini||!inimigo||!inimigo.visivel||!(inimigo.vida>0))return;
   if(ini.lista?.some(o=>o.id===inimigo.id&&o.tipo==='inimigo'))return;
+  const ordem=Math.max(-1,...(ini.lista||[]).map(o=>Number.isInteger(o.ordem)?o.ordem:-1))+1;
   ini={...ini,lista:[...(ini.lista||[]),{
-    id:inimigo.id,
-    tipo:'inimigo',
-    nome:inimigo.nome,
-    n:null
+    id:inimigo.id,tipo:'inimigo',nome:inimigo.nome,n:null,ordem
   }]};
   atualizarIniciativaGlobal();
   gravar('publico/iniciativa',ini);
+  $('msg').textContent=inimigo.nome+' entrou na iniciativa. Role o d20 dele no painel de combate.';
 };
 
-function avancarIniciativa(){
-
-  if(!mestre||!ini)return;
-
-  const ordem=listaIniciativaOrdenada();
-
-  if(!iniciativaCompleta())
-    return $('msg').textContent='Aguarde todos os jogadores e o mestre rolarem a iniciativa dos inimigos.';
-
-  if(!ordem.length)return;
-
-  let vez=(Number(ini.vez)||0)+1;
-  let rodada=Number(ini.rodada)||1;
-
-  if(vez>=ordem.length){
-    vez=0;
-    rodada++;
+function avancarIniciativa(atualizarTela=true){
+  if(!mestre||!ini)return false;
+  atualizarIniciativaGlobal();
+  const estado=window.mesaIniciativaAtual;
+  if(!estado?.pronto){
+    $('msg').textContent='Aguarde todos os participantes iniciais rolarem a iniciativa.';
+    return false;
   }
+  const atores=atoresAtivos();
+  if(!atores.length){$('msg').textContent='Não há participantes vivos com iniciativa rolada.';return false;}
 
-  ini={...ini,vez,rodada};
+  let indiceAtual=atores.findIndex(o=>o.id===ini.atualId&&o.tipo===ini.atualTipo);
+  // Se o ator atual foi derrotado/removido, o próximo da lista ocupa a posição dele.
+  if(indiceAtual<0)indiceAtual=Math.max(-1,Math.min(atores.length-1,(Number(ini.vez)||0)-1));
+  let proximo=indiceAtual+1;
+  let rodada=Number(ini.rodada)||1;
+  if(proximo>=atores.length){proximo=0;rodada++;}
+  const ator=atores[proximo];
+
+  ini={...ini,emCombate:true,vez:proximo,rodada,atualId:ator.id,atualTipo:ator.tipo};
+  atualizarIniciativaGlobal();
   gravar('publico/iniciativa',ini);
+  if(atualizarTela)tela();
+  return true;
+}
+
+let processandoPedidoPassarVez=false;
+function solicitarPassarVez(id){
+  if(mestre||!ini)return $('msg').textContent='Não há um turno de jogador ativo para passar.';
+  const estado=window.mesaIniciativaAtual;
+  const p=E.personagens.find(o=>o.id===id);
+  if(!p||p.dono!==uid)return $('msg').textContent='Você só pode passar a vez do seu próprio personagem.';
+  if(!estado?.ativo||!estado.pronto)return $('msg').textContent='Aguarde todos concluírem as rolagens iniciais.';
+  if(estado.ator?.tipo!=='personagem'||estado.ator.id!==id)
+    return $('msg').textContent='Você só pode passar a vez quando for a vez do seu personagem.';
+  if(p.solicitacaoPassarVez)return $('msg').textContent='Sua solicitação já foi enviada.';
+
+  p.solicitacaoPassarVez={
+    sessao:ini.id||null,personagem:id,token:Date.now()+'-'+Math.random().toString(36).slice(2,8)
+  };
+  salvar();
+  $('msg').textContent='Pedido enviado. O turno será avançado pelo mestre.';
   tela();
+}
+
+function processarPedidoPassarVez(){
+  if(!mestre||!ini||processandoPedidoPassarVez)return false;
+  const pedidos=E.personagens.filter(p=>p.solicitacaoPassarVez);
+  if(!pedidos.length)return false;
+  const estado=window.mesaIniciativaAtual;
+  const atual=estado?.pronto?estado.ator:null;
+  const pedidoValido=!!atual&&atual.tipo==='personagem'&&pedidos.some(p=>{
+    const req=p.solicitacaoPassarVez;
+    return p.id===atual.id&&p.dono&&(
+      typeof req==='string'||!req.sessao||req.sessao===ini.id
+    );
+  });
+  pedidos.forEach(p=>delete p.solicitacaoPassarVez);
+
+  processandoPedidoPassarVez=true;
+  try{
+    salvar();
+    if(pedidoValido){
+      $('msg').textContent=atual.nome+' passou a vez.';
+      return avancarIniciativa(false);
+    }
+    $('msg').textContent='Pedido ignorado: não era a vez desse personagem ou pertencia a outro combate.';
+    return false;
+  }finally{processandoPedidoPassarVez=false;}
 }
 
 function reiniciarIniciativa(){
   if(!mestre||!ini)return;
-  ini={...ini,vez:0,rodada:1};
+  const atores=atoresAtivos();
+  if(!atores.length)return $('msg').textContent='Não há participantes ativos na iniciativa.';
+  const primeiro=atores[0];
+  ini={...ini,emCombate:true,vez:0,rodada:1,atualId:primeiro.id,atualTipo:primeiro.tipo};
+  atualizarIniciativaGlobal();
   gravar('publico/iniciativa',ini);
   window.reiniciarEstadoTurno?.();
+  $('msg').textContent='Ordem reiniciada. A vez voltou ao primeiro participante.';
+  tela();
+}
+
+function refazerRolagensIniciativa(){
+  if(!mestre||!ini)return;
+  if(!confirm('Refazer todas as rolagens de iniciativa deste combate?'))return;
+  E.personagens.forEach(p=>{
+    delete p.rolagemIniciativa;
+    delete p.rolagemIniciativaSessao;
+    delete p.solicitacaoPassarVez;
+  });
+  ini={
+    ...ini,id:novoIdIniciativa(),emCombate:false,vez:0,rodada:1,
+    atualId:null,atualTipo:null,
+    lista:(ini.lista||[]).map(o=>({...o,n:null}))
+  };
+  salvar();
+  atualizarIniciativaGlobal();
+  gravar('publico/iniciativa',ini);
+  window.reiniciarEstadoTurno?.();
+  $('msg').textContent='Iniciativas zeradas. Todos precisam rolar novamente.';
+  tela();
+}
+
+function removerParticipanteIniciativa(id,tipo){
+  if(!mestre||!ini)return;
+  const item=ini.lista?.find(o=>o.id===id&&o.tipo===tipo);
+  if(!item)return;
+  if(!confirm('Remover '+(item.nome||'este participante')+' da iniciativa?'))return;
+  const eraAtual=ini.atualId===id&&ini.atualTipo===tipo;
+  const indiceAnterior=Math.max(0,Number(ini.vez)||0);
+  ini={...ini,lista:ini.lista.filter(o=>!(o.id===id&&o.tipo===tipo))};
+  if(eraAtual){
+    ini.atualId=null;ini.atualTipo=null;
+    const restantes=atoresAtivos();
+    if(restantes.length){
+      let proximo=indiceAnterior;
+      if(proximo>=restantes.length){proximo=0;ini.rodada=(Number(ini.rodada)||1)+1;}
+      const ator=restantes[proximo];
+      ini={...ini,vez:proximo,atualId:ator.id,atualTipo:ator.tipo};
+    }
+  }
+  atualizarIniciativaGlobal();
+  gravar('publico/iniciativa',ini);
+  $('msg').textContent=(item.nome||'Participante')+' removido da ordem.';
   tela();
 }
 
 function encerrarIniciativa(){
   if(!mestre)return;
-
-  E.personagens.forEach(p=>delete p.rolagemIniciativa);
-  E.rodada=1;
-  E.vez=0;
-  ini=null;
-  window.mesaIniciativaAtual=null;
-  turnoPublicado='';
-  salvar();
-  gravar('publico/iniciativa',null);
-  gravar('publico/jogo/ativo',false);
+  E.personagens.forEach(p=>{
+    delete p.rolagemIniciativa;
+    delete p.rolagemIniciativaSessao;
+    delete p.solicitacaoPassarVez;
+  });
+  E.rodada=1;E.vez=0;ini=null;window.mesaIniciativaAtual=null;turnoPublicado='';
+  salvar();gravar('publico/iniciativa',null);gravar('publico/jogo/ativo',false);
   window.reiniciarEstadoTurno?.();
+  $('msg').textContent='Combate encerrado.';
   tela();
 }
 
@@ -568,43 +681,85 @@ window.reiniciarIniciativa=reiniciarIniciativa;
 window.encerrarIniciativa=encerrarIniciativa;
 
 function iniciativa(){
-
   if(!mestre)return;
-
+  if(ini&&!confirm('Iniciar um novo combate e substituir a iniciativa atual?'))return;
+  const personagensVivos=E.personagens.filter(p=>!Number.isFinite(Number(p.vida))||Number(p.vida)>0);
   const inimigos=E.inimigos.filter(q=>q.visivel&&q.vida>0);
   const lista=[
-    ...E.personagens.map(p=>({
-      id:p.id,
-      tipo:'personagem',
-      nome:p.nome,
-      n:null
-    })),
-    ...inimigos.map(q=>({
-      id:q.id,
-      tipo:'inimigo',
-      nome:q.nome,
-      n:null
-    }))
+    ...personagensVivos.map((p,ordem)=>({id:p.id,tipo:'personagem',nome:p.nome,n:null,ordem})),
+    ...inimigos.map((q,ordem)=>({id:q.id,tipo:'inimigo',nome:q.nome,n:null,ordem:personagensVivos.length+ordem}))
   ];
+  if(!lista.length)return $('msg').textContent='Adicione ao menos um personagem ou inimigo visível e vivo.';
 
-  if(!lista.length)
-    return $('msg').textContent='Adicione ao menos um personagem ou inimigo antes de iniciar o combate.';
-
-  E.personagens.forEach(p=>delete p.rolagemIniciativa);
-  E.rodada=1;
-  E.vez=0;
-
-  ini={lista,vez:0,rodada:1};
-  turnoPublicado='';
-  atualizarIniciativaGlobal();
-  salvar();
-  gravar('publico/iniciativa',ini);
-  gravar('publico/jogo/ativo',true);
-  window.reiniciarEstadoTurno?.();
-  $('msg').textContent='Combate iniciado! Os jogadores rolam nas próprias fichas e o mestre rola cada inimigo no painel Combate.';
+  E.personagens.forEach(p=>{
+    delete p.rolagemIniciativa;
+    delete p.rolagemIniciativaSessao;
+    delete p.solicitacaoPassarVez;
+  });
+  E.rodada=1;E.vez=0;
+  ini={id:novoIdIniciativa(),versao:2,emCombate:false,lista,vez:0,rodada:1,atualId:null,atualTipo:null};
+  turnoPublicado='';salvar();atualizarIniciativaGlobal();gravar('publico/iniciativa',ini);
+  gravar('publico/jogo/ativo',true);window.reiniciarEstadoTurno?.();
+  $('msg').textContent='Combate iniciado! Jogadores rolam na aba Dados; o mestre rola os inimigos no painel Combate.';
   tela();
 }
 
+// Painel do jogador, reunindo rolagem, ordem e passagem de turno na aba DADOS.
+const areaIniciativaJogador=el('div');
+areaIniciativaJogador.id='painelIniciativaJogador';
+areaIniciativaJogador.style.cssText='margin:10px 0;padding:12px;border:1px solid #c9a45c;border-radius:10px;background:linear-gradient(145deg,#243426,#142017);color:#f0e8d4';
+$('pDados').insertBefore(areaIniciativaJogador,$('historico'));
+
+function atualizarPainelIniciativaJogador(){
+  if(mestre){areaIniciativaJogador.hidden=true;return;}
+  const estado=window.mesaIniciativaAtual;
+  if(!estado?.ativo){areaIniciativaJogador.hidden=true;return;}
+  const meus=E.personagens.filter(p=>p.dono===uid&&estado.ordem?.some(o=>o.id===p.id&&o.tipo==='personagem'));
+  areaIniciativaJogador.hidden=false;
+  const conteudo=[el('strong','⚔️ Iniciativa e turno')];
+  if(!meus.length){
+    conteudo.push(el('p','Nenhum personagem seu foi incluído neste combate.'));
+    areaIniciativaJogador.replaceChildren(...conteudo);return;
+  }
+  conteudo.push(el('p',estado.pronto
+    ?'Rodada '+estado.rodada+' · Vez de '+(estado.ator?.nome||'—')
+    :'Aguardando todos os participantes rolarem a iniciativa.'));
+
+  meus.forEach(p=>{
+    const linhaJogador=el('div');
+    linhaJogador.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid #ffffff24';
+    const valor=rolagemDoPersonagem(p);
+    const texto=el('span',(p.nome||'Personagem')+' · '+(valor===null?'aguardando':'🎲 '+valor));
+    const acao=valor===null?botao('🎲 Rolar 1d20',()=>rolarIniciativaJogador(p.id)):el('span','Rolado');
+    if(valor!==null)acao.style.opacity='.75';
+    linhaJogador.append(texto,acao);conteudo.push(linhaJogador);
+  });
+
+  const atual=estado.ator;
+  if(estado.pronto&&atual){
+    const minhaVez=atual.tipo==='personagem'&&meus.some(p=>p.id===atual.id);
+    const status=el('p',minhaVez?'É a sua vez! Você pode agir ou passar a vez.':
+      (atual.tipo==='inimigo'?'Vez de '+atual.nome+'. Aguarde a ação do mestre.':'Agora é a vez de '+atual.nome+'.'));
+    status.style.fontWeight='bold';conteudo.push(status);
+    const pedido=meus.some(p=>p.solicitacaoPassarVez);
+    if(minhaVez){
+      const passar=botao(pedido?'⏳ Pedido enviado':'⏭️ Passar a vez',()=>solicitarPassarVez(atual.id));
+      passar.disabled=pedido;passar.style.width='100%';conteudo.push(passar);
+    }
+  }
+
+  const ordem=el('div');
+  ordem.style.cssText='margin-top:8px;padding-top:8px;border-top:1px solid #ffffff24';
+  ordem.append(el('strong','Ordem do combate'));
+  estado.ordem?.forEach((o,k)=>{
+    const valor=!o.vivo?'derrotado':o.n===null?'aguardando':o.n;
+    const linhaOrdem=el('div',(k+1)+'º · '+o.nome+' — '+valor);
+    linhaOrdem.style.cssText='padding:3px 6px;border-radius:5px;'+(estado.pronto&&o.id===atual?.id&&o.tipo===atual?.tipo?'background:#80651b;color:#fff;font-weight:bold;':'');
+    ordem.append(linhaOrdem);
+  });
+  conteudo.push(ordem);
+  areaIniciativaJogador.replaceChildren(...conteudo);
+}
 
 // ============================================================
 //  09. PAINEL DE PERSONAGENS E MESTRE
@@ -678,24 +833,9 @@ function painel(){
     }
 
     const participa=ini?.lista?.some(o=>o.id===p.id&&o.tipo==='personagem');
-
     if(participa){
-      const resultado=Number.isInteger(p.rolagemIniciativa)
-        ?'Iniciativa: '+p.rolagemIniciativa
-        :'Iniciativa: aguardando rolagem';
-
-      if(mestre){
-        d.append(linha(resultado));
-      }else if(p.dono===uid){
-        const rolar=botao(
-          Number.isInteger(p.rolagemIniciativa)
-            ?'🎲 Resultado: '+p.rolagemIniciativa
-            :'🎲 Iniciativa',
-          ()=>rolarIniciativaJogador(p.id)
-        );
-        rolar.disabled=Number.isInteger(p.rolagemIniciativa);
-        d.append(rolar);
-      }
+      const resultado=rolagemDoPersonagem(p);
+      d.append(linha('Iniciativa: '+(resultado===null?'aguardando':resultado)));
     }
 
     return d;
@@ -817,30 +957,60 @@ function painel(){
 
 
   // --------------------------------
-  // MONTAGEM DO PAINEL
+  // --------------------------------
+  // PAINEL CENTRAL DE INICIATIVA
   // --------------------------------
 
-  const proximo=botao('⏭️ Próximo',avancarIniciativa);
-  proximo.disabled=!ini||!iniciativaCompleta();
+  const estadoIni=window.mesaIniciativaAtual;
+  const painelIniciativa=el('div');
+  painelIniciativa.style.cssText='padding:10px;margin:8px 0;border:1px solid #9c8050;border-radius:9px;background:#19251d;color:#f0e8d4';
+  painelIniciativa.append(el('h3','⚔️ Ordem de iniciativa'));
 
-  const rolagensInimigos=el('div');
-  if(ini){
-    const participantes=ini.lista?.filter(o=>o.tipo==='inimigo')||[];
-    if(participantes.length){
-      rolagensInimigos.append(el('h3','Iniciativa dos inimigos'));
-      participantes.forEach(item=>{
-        const inimigo=E.inimigos.find(q=>q.id===item.id);
-        const nome=inimigo?.nome||item.nome||'Inimigo';
-        const rolado=Number.isInteger(item.n);
-        const b=botao(
-          rolado?'🎲 '+nome+': '+item.n:'🎲 Rolar '+nome,
-          ()=>rolarIniciativaInimigo(item.id)
-        );
-        b.disabled=rolado;
-        rolagensInimigos.append(b);
-      });
+  if(!ini){
+    painelIniciativa.append(el('p','Nenhum combate iniciado.'));
+  }else{
+    const status=!estadoIni?.pronto
+      ?'Aguardando as rolagens iniciais.'
+      :'Rodada '+estadoIni.rodada+' · Vez de '+(estadoIni.ator?.nome||'—');
+    painelIniciativa.append(el('p',status));
+    const listaPainel=el('div');
+    (estadoIni?.ordem||listaIniciativaOrdenada()).forEach((item,k)=>{
+      const linhaItem=el('div');
+      linhaItem.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:6px 0;border-top:1px solid #ffffff20';
+      const valor=!item.vivo?'derrotado':item.n===null?'aguardando':String(item.n);
+      const atual=estadoIni?.pronto&&estadoIni.ator?.id===item.id&&estadoIni.ator?.tipo===item.tipo;
+      const nome=(k+1)+'º '+item.nome+' · '+(item.tipo==='inimigo'?'Inimigo/NPC':'Jogador')+' · '+valor+(item.vivo?'':' · derrotado');
+      const texto=el('span',(atual?'▶ ':'')+nome);
+      if(atual){texto.style.fontWeight='bold';texto.style.color='#ffe36e';}
+      linhaItem.append(texto);
+      if(item.tipo==='inimigo'&&item.n===null&&item.vivo){
+        linhaItem.append(botao('🎲 Rolar 1d20',()=>rolarIniciativaInimigo(item.id)));
+      }
+      linhaItem.append(botao('✖',()=>removerParticipanteIniciativa(item.id,item.tipo)));
+      listaPainel.append(linhaItem);
+    });
+    painelIniciativa.append(listaPainel);
+    const empates=(estadoIni?.ordem||[]).filter((o,k,a)=>o.n!==null&&a.some((x,j)=>j!==k&&x.n===o.n));
+    if(empates.length){
+      const nota=el('small','Empates: mantêm a ordem de inclusão na batalha.');
+      nota.style.opacity='.75';painelIniciativa.append(nota);
+    }
+    if(estadoIni?.aguardando?.length){
+      const aviso=el('small',estadoIni.aguardando.length+' participante(s) aguardando rolagem. A batalha continua normalmente se a rodada já começou.');
+      aviso.style.display='block';aviso.style.marginTop='6px';painelIniciativa.append(aviso);
     }
   }
+
+  const iniciar=botao('⚔️ Iniciar iniciativa',iniciativa);
+  iniciar.disabled=!!ini;
+  const proximo=botao('⏭️ Próximo participante',avancarIniciativa);
+  proximo.disabled=!estadoIni?.pronto||!atoresAtivos().length;
+  const voltar=botao('↺ Voltar ao primeiro da ordem',reiniciarIniciativa);
+  voltar.disabled=!ini||!estadoIni?.pronto;
+  const refazer=botao('🎲 Refazer todas as rolagens',refazerRolagensIniciativa);
+  refazer.disabled=!ini;
+  const encerrar=botao('Encerrar combate',encerrarIniciativa);
+  encerrar.disabled=!ini;
 
   caixa.replaceChildren(
 
@@ -848,15 +1018,13 @@ function painel(){
 
     estados,
 
-    botao('⚔️ Iniciar iniciativa',iniciativa),
+    painelIniciativa,
 
-    rolagensInimigos,
-
+    iniciar,
     proximo,
-
-    botao('↺ Reiniciar rodada',reiniciarIniciativa),
-
-    botao('Encerrar combate',encerrarIniciativa),
+    voltar,
+    refazer,
+    encerrar,
 
 
     el('h2','Experiência'),
@@ -1254,6 +1422,10 @@ tela=()=>{
 
   atualizarIniciativaGlobal();
 
+  // O mestre recebe a solicitação pela ficha sincronizada do jogador.
+  // A validação ocorre antes de desenhar a ordem para já mostrar o próximo.
+  if(processarPedidoPassarVez())atualizarIniciativaGlobal();
+
   const estado=window.mesaIniciativaAtual;
   if(estado?.ativo&&estado.pronto&&mestre){
     E.rodada=estado.rodada;
@@ -1293,6 +1465,7 @@ tela=()=>{
 
   const ordem=listaIniciativaOrdenada();
   const pronta=iniciativaCompleta();
+  const estadoAtual=window.mesaIniciativaAtual;
 
   faixa.replaceChildren(
     ...ordem.map((o,k)=>{
@@ -1304,7 +1477,7 @@ tela=()=>{
           :o.n+' · '+o.nome
       );
 
-      if(pronta&&k===(Number(ini?.vez)||0))
+      if(pronta&&estadoAtual?.ator?.id===o.id&&estadoAtual?.ator?.tipo===o.tipo)
         s.className='vez';
       else if(o.n===null)
         s.className='pendente';
@@ -1314,6 +1487,7 @@ tela=()=>{
     })
   );
 
+  atualizarPainelIniciativaJogador();
 };
 
 
