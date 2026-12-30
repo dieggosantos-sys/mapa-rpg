@@ -20,9 +20,12 @@
 //  01. IMPORTAÇÕES DO FIREBASE
 // ============================================================
 
-import {getApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getDatabase,ref,set,onValue} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+// Reutiliza o Firebase inicializado por online.js, sem importar uma segunda
+// cópia do SDK nem procurar novamente a instância padrão.
+const firebase=window.MAPA_RPG_FIREBASE;
+if(!firebase){
+  throw new Error('A instância do Firebase não foi disponibilizada por online.js. Confira se online.js é carregado antes de extras.js.');
+}
 
 
 // ============================================================
@@ -36,7 +39,7 @@ const el=(t,txt)=>{
 };
 
 const gravar=(c,v)=>
-  set(ref(getDatabase(getApp()),c),v)
+  firebase.set(firebase.ref(firebase.db,c),v)
     .catch(e=>$('msg').textContent='Não salvou: '+e.code);
 
 let niveis=[100],
@@ -1504,8 +1507,8 @@ tela=()=>{
 let parar=[],
     pisca;
 
-onAuthStateChanged(
-  getAuth(getApp()),
+firebase.onAuthStateChanged(
+  firebase.auth,
   u=>{
 
     parar.forEach(f=>f());
@@ -1521,8 +1524,8 @@ onAuthStateChanged(
 
     const ouvir=(c,f)=>
       parar.push(
-        onValue(
-          ref(getDatabase(getApp()),c),
+        firebase.onValue(
+          firebase.ref(firebase.db,c),
           s=>f(s.val()),
           ()=>{}
         )
