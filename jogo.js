@@ -1,6 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
-//  JOGO: experiência, níveis, iniciativa, turnos e condições
-// ═══════════════════════════════════════════════════════════════
+// ───── XP e níveis, combate por turnos e condições ─────
 import { getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   getAuth,
@@ -12,42 +10,28 @@ import {
   set,
   push,
   onValue,
-  query,
-  orderByKey,
-  limitToLast,
   runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-// ───── 1. Regras e estado ─────
 const PADRAO = {
   niveis: [100, 250, 450, 700, 1000],
   vidaNivel: 5,
-  ativo: false, // há combate?
+  ativo: false,
   passos: 5,
   defesa: 10,
-  fila: [], // ordem de iniciativa: { id, nome, n }
-  pos: 0, // de quem é a vez na fila
-  turno: 0, // contador, para avisar quando a vez muda
 };
-
-// ícone, nome, dano por turno
 const CONDICOES = {
   veneno: ['☠️', 'Veneno', 2],
   sangra: ['🩸', 'Sangrando', 3],
   fogo: ['🔥', 'Queimando', 4],
   atordoado: ['💫', 'Atordoado', 0],
-  caido: ['🛌', 'Caído', 0],
 };
 
 let regras = { ...PADRAO };
-let regrasLidas = false;
-let eu;
-let chaveTurno; // identifica o turno atual
-let inicio = {}; // posição de cada herói no começo do turno
+let eu, turno;
+let inicio = {}; // posição de cada personagem no começo do turno
 let atacou = false;
-let alvoEscolhido = '';
 
-// ───── 2. Ajudantes ─────
 const el = (tag, texto) => {
   const e = document.createElement(tag);
   if (texto) e.textContent = texto;
@@ -55,49 +39,30 @@ const el = (tag, texto) => {
 };
 const banco = (caminho) => ref(getDatabase(getApp()), caminho);
 const avisar = (texto) => ($('msg').textContent = texto);
-const distancia = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-const porId = (id) => E.personagens.find((p) => p.id === id) || E.inimigos.find((q) => q.id === id);
-
-function gravarRegras(mudanca) {
+const gravarRegras = (mudanca) => {
   regras = { ...regras, ...mudanca };
   set(banco('publico/jogo'), regras).catch((e) => avisar('Não salvou: ' + e.code));
   tela();
-}
+};
 
-const emCombate = () => regras.ativo && regras.fila.length > 0;
-const daVez = () => (emCombate() ? porId(regras.fila[regras.pos]?.id) : E.personagens[E.vez]);
-
-// ───── 3. Experiência e níveis ─────
+// ───── XP e níveis ─────
 const nivelDe = (p) => 1 + regras.niveis.filter((n) => (p.xp || 0) >= n).length;
 const resumoXp = (p) =>
-  `⭐ ${p.nome}: nível ${nivelDe(p)} · ${p.xp || 0}/${regras.niveis[nivelDe(p) - 1] ?? 'máx.'} XP`;
+  `${p.nome}: nível ${nivelDe(p)} · ${p.xp || 0}/${regras.niveis[nivelDe(p) - 1] ?? 'máx.'} XP`;
 
 function darXp(quantidade, lista) {
   if (!quantidade) return avisar('Digite a quantidade de XP.');
   for (const p of lista) p.xp = Math.max(0, (p.xp || 0) + quantidade);
-  avisar(`+${quantidade} XP entregue.`);
   salvar();
   tela();
 }
 
 function premiarNiveis() {
-  if (!regrasLidas) return;
   let mudou = false;
-
   for (const p of E.personagens) {
-    // converte o XP do sistema antigo (que guardava p.nivel separado)
-    if (p.nivel) {
-      if (p.nivel > nivelDe(p))
-        p.xp = (regras.niveis[p.nivel - 2] ?? regras.niveis.at(-1)) + (p.xp || 0);
-      p.nivelPago ??= nivelDe(p);
-      delete p.nivel;
-      mudou = true;
-    }
-
     const nivel = nivelDe(p);
     const pago = p.nivelPago || 1;
     if (nivel <= pago) continue;
-
     const bonus = (nivel - pago) * regras.vidaNivel;
     p.vidaMax = (p.vidaMax || Math.max(20, p.vida)) + bonus;
     p.vida += bonus;
@@ -108,12 +73,76 @@ function premiarNiveis() {
   if (mudou) salvar();
 }
 
-// ───── 4. Turnos ─────
+// ───── Combate ─────
+const daVez = () => {
+  const estado=window.mesaIniciativaAtual;
+  if(estado?.ativo){
+    if(!estado.pronto||estado.ator?.tipo!=='personagem')return undefined;
+    return E.personagens.find(p=>p.id===estado.ator.id);
+  }
+  return E.personagens[E.vez];
+};
+const distancia = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+// A iniciativa compartilhada é controlada por extras.js.
+
+function atacar(p, alvo) {
+  const d20 = rolarTexto('1d20');
+  const acertou = d20 >= regras.defesa;
+  const dado = p.dano || '1d6';
+  const dano = acertou ? (rolarTexto(dado) ?? 1) : 0;
+  const texto = `${p.nome} ➜ ${alvo.nome}: d20=${d20} → ${acertou ? dano + ' de dano' : 'errou'}`;
+  atacou = true;
+  push(banco('rolagens'), { t: texto, uid: eu, ataque: { alvo: alvo.id, dano } }).catch((e) =>
+    avisar('Não atacou: ' + e.code),
+  );
+  avisar(texto);
+  tela();
+}
+
+// limita o movimento do jogador (atordoado, fora da vez ou longe demais)
+const salvarAntes = salvar;
+salvar = () => {
+  if (!mestre) {
+    for (const p of E.personagens.filter((o) => o.dono === eu)) {
+      const de = inicio[p.id];
+      if (!de || (p.x === de.x && p.y === de.y)) continue;
+      const motivo = p.cond?.atordoado
+        ? 'Você está atordoado.'
+        : regras.ativo && daVez()?.id !== p.id
+          ? 'Espere a sua vez.'
+          : regras.ativo && distancia(p, de) > regras.passos
+            ? `Você só anda ${regras.passos} quadrados por turno.`
+            : '';
+      if (motivo) {
+        Object.assign(p, de);
+        avisar(motivo);
+      } else if (!regras.ativo) inicio[p.id] = { x: p.x, y: p.y };
+    }
+  }
+  salvarAntes();
+};
+
+// ───── Condições ─────
 // cada condição guarda quantos turnos faltam (true = até o mestre tirar)
+const escolhidas = {}; // turnos escolhidos antes de aplicar
+let anterior; // quem estava jogando e em qual rodada
+window.reiniciarEstadoTurno=()=>{anterior=undefined;turno=undefined;atacou=false};
+
+function alternar(alvo, chave, turnos) {
+  alvo.cond = { ...alvo.cond };
+
+  if (alvo.cond[chave]) delete alvo.cond[chave];
+  else alvo.cond[chave] = turnos > 0 ? turnos : true;
+
+  salvar();
+  tela();
+}
+
+// aplica o dano e desconta um turno
 function passarTurno(alvo) {
   const ativas = Object.entries(alvo.cond || {});
   if (!ativas.length) return;
-
   const dano = ativas.reduce((t, [k]) => t + (CONDICOES[k]?.[2] || 0), 0);
   if (dano && alvo.vida > 0) {
     if (alvo.max) ferir(alvo, dano);
@@ -124,103 +153,34 @@ function passarTurno(alvo) {
   );
 }
 
-function novaRodada() {
-  E.rodada++;
-  for (const q of E.inimigos) {
-    if (q.porTurno && q.vida > 0) ferir(q, q.porTurno);
-    // quem não está na fila desconta as condições por rodada
-    if (!emCombate() || !regras.fila.some((f) => f.id === q.id)) passarTurno(q);
+// personagens: no fim do próprio turno; inimigos: a cada rodada nova
+function conferirTurno() {
+  const estado=window.mesaIniciativaAtual;
+  const ator=estado?.ativo?estado.ator:daVez();
+  const agora={
+    id:ator?.id,
+    tipo:ator?.tipo||'personagem',
+    rodada:estado?.ativo?estado.rodada:E.rodada
+  };
+  const antes=anterior;
+  anterior=agora;
+  if(!antes||(antes.id===agora.id&&antes.rodada===agora.rodada))return;
+
+  if(estado?.ativo){
+    const personagem=antes.tipo==='personagem'
+      ?E.personagens.find(p=>p.id===antes.id)
+      :null;
+    const inimigo=antes.tipo==='inimigo'
+      ?E.inimigos.find(q=>q.id===antes.id)
+      :null;
+    if(personagem)passarTurno(personagem);
+    if(inimigo)passarTurno(inimigo);
+  }else{
+    const personagem=E.personagens.find(p=>p.id===antes.id);
+    if(personagem)passarTurno(personagem);
+    if(agora.rodada>antes.rodada)E.inimigos.forEach(passarTurno);
   }
-}
 
-function avancarTurno() {
-  if (!mestre || !E.personagens.length) return;
-  const atual = daVez();
-  if (atual) passarTurno(atual);
-
-  if (emCombate()) {
-    let pos = regras.pos;
-    // pula quem saiu da mesa e inimigos derrotados
-    for (let k = 0; k < regras.fila.length; k++) {
-      pos = (pos + 1) % regras.fila.length;
-      if (pos === 0) novaRodada();
-      const o = porId(regras.fila[pos].id);
-      if (o && (E.personagens.includes(o) || o.vida > 0)) break;
-    }
-    const heroi = E.personagens.findIndex((p) => p.id === regras.fila[pos].id);
-    if (heroi >= 0) E.vez = heroi;
-    salvar();
-    gravarRegras({ pos, turno: regras.turno + 1 });
-  } else {
-    E.vez = (E.vez + 1) % E.personagens.length;
-    if (E.vez === 0) novaRodada();
-    salvar();
-    tela();
-  }
-}
-
-function iniciativa() {
-  const participantes = [...E.personagens, ...E.inimigos.filter((q) => q.visivel && q.vida > 0)];
-  if (!participantes.length) return avisar('Não há ninguém para lutar.');
-
-  const sorteio = new Map(participantes.map((o) => [o.id, rolarTexto('1d20')]));
-  const maior = (a, b) => sorteio.get(b.id) - sorteio.get(a.id);
-  participantes.sort(maior);
-  E.personagens.sort(maior);
-
-  const fila = participantes.map((o) => ({ id: o.id, nome: o.nome, n: sorteio.get(o.id) }));
-  E.vez = Math.max(
-    0,
-    E.personagens.findIndex((p) => p.id === fila[0].id),
-  );
-  E.rodada = 1;
-  salvar();
-  gravarRegras({ ativo: true, fila, pos: 0, turno: regras.turno + 1 });
-  avisar('Iniciativa: ' + fila.map((f) => `${f.nome} ${f.n}`).join(', '));
-}
-
-const encerrarCombate = () => gravarRegras({ ativo: false, fila: [], pos: 0 });
-
-$('prox').onclick = avancarTurno;
-$('zerar').onclick = () => {
-  E.vez = 0;
-  E.rodada = 1;
-  salvar();
-  gravarRegras({ pos: 0, turno: regras.turno + 1 });
-};
-
-// usado pelo mundo.js antes de mover uma peça; devolve o motivo do bloqueio
-window.podeAndar = (p, i, j) => {
-  if (mestre) return '';
-  if (p.cond?.atordoado) return 'Você está atordoado.';
-  if (!emCombate()) return '';
-  if (daVez()?.id !== p.id) return 'Espere a sua vez.';
-  if (distancia(inicio[p.id] ?? p, { x: i, y: j }) > regras.passos)
-    return `Você só anda ${regras.passos} quadrados por turno.`;
-  return '';
-};
-
-// ───── 5. Ataques ─────
-function atacar(p, alvo) {
-  const d20 = rolarTexto('1d20');
-  const dano = d20 >= regras.defesa ? (rolarTexto(p.dano || '1d6') ?? 1) : 0;
-  const texto = `${p.nome} ➜ ${alvo.nome}: d20=${d20} → ${dano ? dano + ' de dano' : 'errou'}`;
-
-  atacou = true;
-  push(banco('rolagens'), { t: texto, uid: eu, ataque: { alvo: alvo.id, dano } }).catch((e) =>
-    avisar('Não atacou: ' + e.code),
-  );
-  avisar(texto);
-  tela();
-}
-
-// ───── 6. Condições ─────
-const escolhidas = {}; // turnos escolhidos antes de aplicar
-
-function alternar(alvo, chave, turnos) {
-  alvo.cond = { ...alvo.cond };
-  if (alvo.cond[chave]) delete alvo.cond[chave];
-  else alvo.cond[chave] = turnos > 0 ? turnos : true;
   salvar();
   tela();
 }
@@ -236,6 +196,7 @@ function controlesDeCondicao(alvo) {
       const n = Math.max(0, Math.floor(turnos) || 0);
       escolhidas[id] = n;
       document.activeElement?.blur();
+
       if (resta) {
         alvo.cond = { ...alvo.cond, [chave]: n > 0 ? n : true };
         salvar();
@@ -259,35 +220,33 @@ function controlesDeCondicao(alvo) {
     );
     ligar.style.flex = '1';
 
-    const fileira = el('div');
-    fileira.style.cssText = 'display:flex;gap:4px;width:100%';
-    fileira.append(
+    const linhaCondicao = el('div');
+    linhaCondicao.style.cssText = 'display:flex;gap:4px;width:100%';
+    linhaCondicao.append(
       ligar,
       botao('−', () => mudar(Number(entrada.value) - 1)),
       entrada,
       botao('+', () => mudar(Number(entrada.value) + 1)),
     );
-    return fileira;
+    return linhaCondicao;
   });
 }
 
-// ───── 7. Desenho no mapa ─────
 const desenharAntes = desenhar;
 desenhar = () => {
   desenharAntes();
   x.font = '14px system-ui';
   x.textAlign = 'center';
-  for (const o of [...E.personagens, ...E.inimigos]) {
-    if (!mestre && E.nevoa[o.y]?.[o.x] === '1' && !E.personagens.includes(o)) continue;
-    const icones = Object.keys(o.cond || {})
+  for (const alvo of [...E.personagens, ...E.inimigos]) {
+    const icones = Object.keys(alvo.cond || {})
       .map((k) => CONDICOES[k]?.[0])
       .join('');
-    if (icones) x.fillText(icones, o.x * S + 20, o.y * S + 18);
+    if (icones) x.fillText(icones, alvo.x * S + 20, alvo.y * S + 10);
   }
   x.font = 'bold 14px system-ui';
 };
 
-// ───── 8. Tabela de XP (mestre) ─────
+// ───── Tabela de XP por nível (só o mestre vê e muda) ─────
 function mudarNivelMaximo(maximo) {
   document.activeElement?.blur();
   const total = Math.min(30, Math.max(2, Math.floor(maximo) || 2)) - 1;
@@ -296,7 +255,8 @@ function mudarNivelMaximo(maximo) {
   // níveis novos repetem a última diferença
   while (lista.length < total) {
     const ultimo = lista.at(-1) ?? 0;
-    lista.push(ultimo + (ultimo - (lista.at(-2) ?? 0) || 100));
+    const passo = ultimo - (lista.at(-2) ?? 0) || 100;
+    lista.push(ultimo + passo);
   }
   gravarRegras({ niveis: lista });
 }
@@ -306,20 +266,23 @@ function mudarXpDoNivel(indice, valor) {
   const lista = [...regras.niveis];
   lista[indice] = Math.floor(valor);
 
-  if (!lista.every((xp, k) => xp > (k ? lista[k - 1] : 0))) {
+  const emOrdem = lista.every((xp, k) => xp > (k ? lista[k - 1] : 0));
+  if (!emOrdem) {
     avisar('Cada nível precisa de mais XP que o anterior.');
     return tela();
   }
   gravarRegras({ niveis: lista });
 }
 
-const tabelaDeXp = () => [
-  campo('Nível máximo', regras.niveis.length + 1, mudarNivelMaximo),
-  linha('XP total necessário para chegar a cada nível:'),
-  ...regras.niveis.map((xp, k) => campo(`Nível ${k + 2}`, xp, (v) => mudarXpDoNivel(k, v))),
-];
+function tabelaDeXp() {
+  return [
+    campo('Nível máximo', regras.niveis.length + 1, mudarNivelMaximo),
+    linha('XP total necessário para chegar a cada nível:'),
+    ...regras.niveis.map((xp, k) => campo(`Nível ${k + 2}`, xp, (v) => mudarXpDoNivel(k, v))),
+  ];
+}
 
-// ───── 9. Aba "Jogo" do mestre ─────
+// ───── Painel do mestre ─────
 const aba = botao('⚔️ Jogo', () => {
   abaE = 'pJogo';
   tool = 'mover';
@@ -334,11 +297,9 @@ $('esq').append(secao);
 function painelMestreJogo() {
   if (secao.contains(document.activeElement) && /INPUT/.test(document.activeElement.tagName))
     return;
-
   const quanto = el('input');
   quanto.type = 'number';
   quanto.placeholder = 'Quantidade de XP';
-
   const fichas = E.personagens.map((p) =>
     carta(
       linha(resumoXp(p)),
@@ -348,67 +309,42 @@ function painelMestreJogo() {
       ...controlesDeCondicao(p),
     ),
   );
-
   const alvo = E.inimigos.find((o) => o.id === selI);
+  const inimigo = alvo
+    ? carta(linha('👹 ' + alvo.nome), ...controlesDeCondicao(alvo))
+    : linha('Selecione um inimigo para aplicar condições.');
 
   secao.replaceChildren(
-    el('h2', 'Combate'),
-    botao('🎲 Rolar iniciativa', iniciativa),
-    botao('⏭️ Próximo turno', avancarTurno),
-    botao('⏹️ Encerrar combate', encerrarCombate),
-    campo('Passos por turno', regras.passos, (v) => gravarRegras({ passos: v })),
-    campo('Defesa (d20 para acertar)', regras.defesa, (v) => gravarRegras({ defesa: v })),
-    el('h2', 'Condições do inimigo'),
-    alvo
-      ? carta(linha('👹 ' + alvo.nome), ...controlesDeCondicao(alvo))
-      : linha('Selecione um inimigo para aplicar condições.'),
     el('h2', 'Experiência'),
     quanto,
     botao('⭐ Dar XP a todos', () => darXp(Number(quanto.value), E.personagens)),
-    campo('Vida ganha por nível', regras.vidaNivel, (v) => gravarRegras({ vidaNivel: v })),
     ...tabelaDeXp(),
+    campo('Vida ganha por nível', regras.vidaNivel, (v) => gravarRegras({ vidaNivel: v })),
+    el('h2', 'Combate'),
+    linha('Inicie a iniciativa pelo painel de combate. Cada jogador rola na própria ficha.'),
+    botao('⏹️ Encerrar combate', () => {
+      if(window.encerrarIniciativa)window.encerrarIniciativa();
+      else gravarRegras({ ativo: false });
+    }),
+    campo('Passos por turno', regras.passos, (v) => gravarRegras({ passos: v })),
+    campo('Defesa (d20 para acertar)', regras.defesa, (v) => gravarRegras({ defesa: v })),
     el('h2', 'Personagens'),
     linha('Ajuste os turnos ao lado de cada condição (0 = até tirar).'),
     ...fichas,
+    inimigo,
   );
 }
 
-// ───── 10. Ordem de iniciativa e barra do jogador ─────
-const css = el('style');
-css.textContent = `
-#ordemIni { display: flex; gap: 4px; overflow-x: auto; justify-content: safe center; margin: 4px 0 }
-#ordemIni > * { flex: none; padding: 4px 10px; border: 1px solid #9c7a3c; border-radius: 6px }
-#ordemIni .vez { background: #6e1418 }`;
-document.body.append(css);
-
-const faixa = el('div');
-faixa.id = 'ordemIni';
+// ───── Barra do jogador, acima do mapa ─────
 const barra = el('div');
 barra.id = 'barraJogo';
-$('msg').before(faixa, barra);
-
-function mostrarOrdem() {
-  faixa.replaceChildren(
-    ...(emCombate() ? regras.fila : []).map((f, k) => {
-      const item = el('span', `${f.n} · ${f.nome}`);
-      if (k === regras.pos) item.className = 'vez';
-      return item;
-    }),
-  );
-
-  if (!emCombate()) return;
-  const atual = daVez();
-  $('vez').textContent = `Rodada ${E.rodada}: vez de ${regras.fila[regras.pos]?.nome}`;
-  if (!E.personagens.includes(atual)) $('ordem').querySelector('.atual')?.classList.remove('atual');
-}
+$('msg').before(barra);
 
 function barraJogador() {
   const meus = mestre ? [] : E.personagens.filter((p) => p.dono === eu);
   barra.replaceChildren(...meus.map((p) => linha(resumoXp(p))));
-
   const p = daVez();
-  if (!emCombate() || !meus.includes(p)) return;
-
+  if (!regras.ativo || !meus.includes(p)) return;
   const alvos = E.inimigos.filter((q) => distancia(p, q) <= (p.alcance || 1));
   const escolha = el('select');
   for (const q of alvos) {
@@ -416,9 +352,6 @@ function barraJogador() {
     o.value = q.id;
     escolha.append(o);
   }
-  if (alvos.some((q) => q.id === alvoEscolhido)) escolha.value = alvoEscolhido;
-  escolha.onchange = () => (alvoEscolhido = escolha.value);
-
   const bater = botao('⚔️ Atacar', () => {
     const q = alvos.find((a) => a.id === escolha.value);
     if (q && !atacou && !p.cond?.atordoado) atacar(p, q);
@@ -427,57 +360,45 @@ function barraJogador() {
   barra.append(carta(linha(`Sua vez! Ande até ${regras.passos} quadrados.`), escolha, bater));
 }
 
-// ───── 11. Atualização da tela ─────
-function conferirVez() {
-  const chave = emCombate() ? 'c' + regras.turno : `l${E.rodada}-${E.vez}`;
-  if (chave === chaveTurno) return;
-
-  const mesmoModo = chaveTurno?.[0] === chave[0];
-  chaveTurno = chave;
-  atacou = false;
-  inicio = Object.fromEntries(E.personagens.map((p) => [p.id, { x: p.x, y: p.y }]));
-
-  const p = daVez();
-  if (mesmoModo && p) window.anunciarVez?.(p.nome, p.dono === eu);
-}
-
+// ───── Atualização da tela ─────
 const telaAntes = tela;
 tela = () => {
   telaAntes();
-  conferirVez();
+  const estado=window.mesaIniciativaAtual;
+  const agora=estado?.ativo
+    ?`${estado.rodada}-${estado.indice}-${estado.ator?.id||'aguardando'}`
+    :`${E.rodada}-${E.vez}`;
+  if (agora !== turno) {
+    turno = agora;
+    atacou = false;
+    inicio = Object.fromEntries(E.personagens.map((p) => [p.id, { x: p.x, y: p.y }]));
+  }
   for (const p of E.personagens) inicio[p.id] ??= { x: p.x, y: p.y };
-
-  // jogador não passa turno
-  $('prox').hidden = $('zerar').hidden = !mestre;
-
   if (mestre) {
+    setTimeout(conferirTurno);
     setTimeout(premiarNiveis);
     painelMestreJogo();
   }
-  mostrarOrdem();
   barraJogador();
 };
 
-// ───── 12. Banco de dados ─────
+// ───── Banco de dados ─────
 onAuthStateChanged(getAuth(getApp()), (u) => {
   if (!u) return;
   eu = u.uid;
-
   onValue(banco('publico/jogo'), (s) => {
     regras = { ...PADRAO, ...s.val() };
-    regrasLidas = true;
     tela();
   });
 
   // o aparelho do mestre aplica o dano dos ataques (uma vez só)
   let primeira = true;
   const vistos = new Set();
-  onValue(query(banco('rolagens'), orderByKey(), limitToLast(40)), (s) => {
+  onValue(banco('rolagens'), (s) => {
     for (const [id, r] of Object.entries(s.val() || {})) {
       if (vistos.has(id)) continue;
       vistos.add(id);
       if (primeira || !mestre || !r.ataque?.dano) continue;
-
       runTransaction(banco('mestre/processados/' + id), (v) => (v ? undefined : true), {
         applyLocally: false,
       }).then((res) => {
