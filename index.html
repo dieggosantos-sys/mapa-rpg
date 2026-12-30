@@ -136,7 +136,7 @@ function turnos(){
     const atores=iniciativa.atores||[];
     const atual=iniciativa.ator;
     $('vez').textContent=!iniciativa.pronto
-      ?'Aguardando todos os jogadores rolarem a iniciativa.'
+      ?'Aguardando jogadores e mestre concluírem as rolagens de iniciativa.'
       :'Rodada '+iniciativa.rodada+': vez de '+(atual?.nome||'—');
     $('ordem').replaceChildren(...atores.map((p,k)=>{
       const li=document.createElement('li');
@@ -175,6 +175,7 @@ function painelNpc(){
   $('npcs').replaceChildren(linha(lista.length+' NPC(s) no mapa'),...lista.map(q=>carta(botao(q.icone+' '+q.nome,()=>{selI=q.id;sel=null;tool='mover';tela()},q.id===selI),
     campo('Vida',q.vida,v=>{if(v<q.vida)ferir(q,q.vida-v);else q.vida=Math.min(v,q.max)}),
     botao(q.visivel?'Esconder':'Mostrar',()=>{q.visivel=!q.visivel;salvar();tela()}),
+    botao('📋 Duplicar',()=>duplicarInimigo(q)),
     botao('Remover',()=>{E.inimigos=E.inimigos.filter(o=>o!==q);salvar();tela()}))));
 }
 for(const n of ['Ini','Npc'])$('sub'+n).onclick=()=>{sub=n;tool='mover';tela()};
@@ -198,7 +199,35 @@ function painelMestre(){
       campo('Perde por rodada',q.porTurno,v=>q.porTurno=v),campo('Dado',q.dado,v=>q.dado=v,'text'),
       botao('Rolar em segredo',()=>{const t=rolarTexto(q.dado);q.ultimo=t===null?'Use 1d20 ou 2d6+3':q.dado+' = '+t;salvar();tela()}),linha(q.ultimo||''),
       botao(q.visivel?'Esconder do mapa':'Mostrar no mapa',()=>{q.visivel=!q.visivel;salvar();tela()}),
+      botao('📋 Duplicar',()=>duplicarInimigo(q)),
       botao('Remover',()=>{if(confirm('Remover '+q.nome+'?')){E.inimigos=E.inimigos.filter(o=>o!==q);salvar();tela()}}))}));
+}
+function duplicarInimigo(q){
+  if(!mestre||!q)return;
+  // Copia todos os atributos, imagens, condições e estados sem compartilhar referências.
+  const copia=JSON.parse(JSON.stringify(q));
+  copia.id=novoId();
+  const baseNome=String(q.nome||'Inimigo').replace(/ \(Cópia(?: \d+)?\)$/,'');
+  let nome=baseNome+' (Cópia)',numero=2;
+  while(E.inimigos.some(o=>o.nome===nome)){nome=baseNome+' (Cópia '+numero+')';numero++;}
+  copia.nome=nome;
+
+  // Procura uma casa livre próxima para a cópia não nascer sobre o original.
+  const ocupadas=new Set([...E.inimigos,...E.personagens].map(o=>o.x+','+o.y));
+  const livres=[];
+  for(let y=0;y<H;y++)for(let x0=0;x0<W;x0++){
+    if(!ocupadas.has(x0+','+y))livres.push({x:x0,y,d:Math.abs(x0-q.x)+Math.abs(y-q.y)});
+  }
+  livres.sort((a,b)=>a.d-b.d||a.y-b.y||a.x-b.x);
+  if(livres.length){copia.x=livres[0].x;copia.y=livres[0].y;}
+
+  E.inimigos.push(copia);
+  selI=copia.id;sel=null;tool='mover';sub=copia.npc?'Npc':'Ini';abaE='pIni';
+  salvar();
+  // Se o combate já estiver acontecendo, inclui a cópia como novo participante pendente.
+  window.adicionarInimigoNaIniciativa?.(copia);
+  $('msg').textContent='Cópia criada com os mesmos atributos e condições: '+copia.nome+'.';
+  tela();
 }
 function novoInimigo(chefe){const v=chefe?100:20;E.inimigos.push({id:novoId(),nome:chefe?'Chefe':'Inimigo',chefe,vida:v,max:v,porTurno:0,dado:'1d20',visivel:false,x:W>>1,y:(H>>1)-2});salvar();tela()}
 $('addIni').onclick=()=>novoInimigo(false);$('addChefe').onclick=()=>novoInimigo(true);
