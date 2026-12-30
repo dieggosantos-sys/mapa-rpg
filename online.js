@@ -85,6 +85,18 @@ const norm=v=>
 
 const txt=v=>JSON.stringify(norm(v)??null);
 
+// O que os jogadores enxergam dos inimigos (usado aqui e no cenas.js)
+window.paraJogadores=lista=>
+  lista
+    .filter(q=>q.visivel)
+    .map(({id,nome,icone,chefe,x,y,boneco,estados})=>({
+      id,nome,x,y,
+      icone:icone??null,
+      chefe:chefe??null,
+      boneco:boneco??null,
+      estados:estados??null
+    }));
+
 function desejado(){
   const d={};
 
@@ -96,11 +108,7 @@ function desejado(){
     E.mapa.forEach((l,j)=>d['publico/mapa/'+j]=l);
     E.nevoa.forEach((l,j)=>d['publico/nevoa/'+j]=l);
 
-    d.visiveis=E.inimigos
-      .filter(q=>q.visivel)
-      .map(({id,nome,icone,chefe,x,y,boneco})=>({
-        id,nome,icone,chefe,x,y,boneco
-      }));
+    d.visiveis=window.paraJogadores(E.inimigos);
 
     for(const k of ['inimigos','tipos','diario','eventos']){
       d['mestre/'+k]=E[k];
