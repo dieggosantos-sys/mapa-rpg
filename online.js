@@ -320,7 +320,7 @@ aoRolar=t=>{
 // dados.js = aparência, preferências e críticos dos dados.
 // ==========================================
 
-const BUILD_ID='2026-12-30-organizacao-propriedade-05';
+const BUILD_ID='2027-01-01-design-06';
 window.MAPA_RPG_BUILD=BUILD_ID;
 document.documentElement.dataset.mapaRpgBuild=BUILD_ID;
 console.info('[Mapa RPG] Build carregado:',BUILD_ID);
@@ -342,6 +342,7 @@ const MODULOS=[
   {arquivo:'organizar.js'},
   {arquivo:'mapa3d.js'},
   {arquivo:'relevo.js'},
+  {arquivo:'design.js'},
 ];
 
 (async()=>{
